@@ -22,6 +22,12 @@ fn data_dir_usable(config: &AppConfig) -> bool {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Must be the first plugin: a second launch (Start menu, autostart plus
+        // a manual start) hands over to the running app, which shows its
+        // window, and then exits before creating a tray icon, hotkey or Library.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            window::show_main(app);
+        }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| hotkey::on_event(app, event))
