@@ -89,7 +89,8 @@ jobs:
           name: installer-${{ matrix.name }}
           path: target/${{ matrix.target }}/release/bundle/${{ matrix.files }}
           if-no-files-found: error
-          retention-days: 7
+          # The release environment approval may wait up to 30 days.
+          retention-days: 30
 
   publish:
     needs: build
