@@ -2,6 +2,7 @@
 //! codes (`LibraryError::code()` or the config/dialog codes below).
 
 use crate::state::SharedState;
+use crate::{hotkey, settings_flow};
 use contact_tray_core::config::{
     check_data_dir, copy_data, save_config, AppConfig, CopyError, DirCheck, DirChoice,
 };
@@ -71,6 +72,10 @@ pub fn get_app_state(state: State<'_, SharedState>) -> Result<AppState, String> 
     if needs_setup {
         *lock(&state.library) = None;
     }
+    // A failed startup hotkey registration is reported once, if nothing else is pending.
+    if notice.is_none() {
+        notice = lock(&state.hotkey_error).take();
+    }
     Ok(AppState {
         needs_setup,
         settings,
@@ -135,29 +140,56 @@ pub fn delete_contact(id: String, state: State<'_, SharedState>) -> Result<(), S
     with_library(&state, |lib| lib.delete(&id))
 }
 
+/// Real side effects for `settings_flow::apply`.
+struct AppEffects<'a> {
+    app: &'a AppHandle,
+    config_dir: &'a std::path::Path,
+    prev_hotkey: Option<tauri_plugin_global_shortcut::Shortcut>,
+}
+
+impl settings_flow::Effects for AppEffects<'_> {
+    fn set_hotkey(&mut self, accelerator: &str) -> Result<(), String> {
+        self.prev_hotkey = hotkey::current(self.app);
+        hotkey::register(self.app, accelerator)
+    }
+    fn rollback_hotkey(&mut self) {
+        hotkey::restore(self.app, self.prev_hotkey);
+    }
+    fn save_config(&mut self, cfg: &AppConfig) -> Result<(), String> {
+        save_config(self.config_dir, cfg).map_err(|e| e.to_string())
+    }
+    fn set_autostart(&mut self, on: bool) -> Result<(), String> {
+        let autolaunch = self.app.autolaunch();
+        let r = if on {
+            autolaunch.enable()
+        } else {
+            autolaunch.disable()
+        };
+        r.map_err(|e| e.to_string())
+    }
+}
+
+/// Order (see `settings_flow::apply`): hotkey, then persist config, then OS
+/// autostart; a later failure undoes the earlier steps. The data folder from
+/// the UI is ignored (only `setup_data_dir` / `change_data_dir` change it).
 #[tauri::command]
 pub fn save_settings(
     settings: AppConfig,
     app: AppHandle,
     state: State<'_, SharedState>,
 ) -> Result<(), String> {
-    // Task 7: register the new hotkey here first; on failure return
-    // Err("hotkey_unavailable") without persisting anything.
-    //
-    // The data folder is only changed through setup_data_dir / change_data_dir.
     let mut cfg = lock(&state.config);
-    let mut new_cfg = settings;
-    new_cfg.data_dir = cfg.data_dir.clone();
-    let autolaunch = app.autolaunch();
-    let result = if new_cfg.autostart {
-        autolaunch.enable()
-    } else {
-        autolaunch.disable()
+    let mut effects = AppEffects {
+        app: &app,
+        config_dir: &state.config_dir,
+        prev_hotkey: None,
     };
-    result.map_err(|_| "autostart_failed".to_string())?;
-    save_config(&state.config_dir, &new_cfg).map_err(|_| "config_save_failed".to_string())?;
-    *cfg = new_cfg;
-    Ok(())
+    let outcome = settings_flow::apply(&mut effects, &cfg.clone(), settings);
+    *cfg = outcome.config;
+    match outcome.error {
+        None => Ok(()),
+        Some(code) => Err(code.to_string()),
+    }
 }
 
 #[tauri::command]
