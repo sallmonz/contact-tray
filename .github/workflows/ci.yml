@@ -15,6 +15,33 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  audit:
+    name: audit (deps and plugin policy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No network/shell/fs/updater plugins or permissions, no remote IPC.
+      - name: Forbidden plugin and permission check
+        run: bash scripts/check-forbidden-plugins.sh
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+      # Caches ~/.cargo/bin, so cargo-audit is only compiled on a cache miss.
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: cargo-audit
+      - run: cargo install cargo-audit --locked --version 0.23.0
+      # Fails on vulnerabilities; unmaintained/unsound are reported as warnings.
+      # Ignored advisories (if any) live in .cargo/audit.toml with a reason.
+      - run: cargo audit
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # Runtime (shipped) npm packages only; dev tools are tracked by Dependabot.
+      - run: npm audit --omit=dev --audit-level=high
+
   core:
     runs-on: ubuntu-latest
     steps:
