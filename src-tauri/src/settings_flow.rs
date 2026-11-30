@@ -20,7 +20,7 @@ pub struct Outcome {
     pub error: Option<&'static str>,
 }
 
-/// Order: (1) hotkey, (2) persist config, (3) autostart. A failure at step N
+/// Order: (1) hotkey (a failure only counts when it was changed), (2) persist config, (3) autostart. A failure at step N
 /// undoes the earlier steps, so config, hotkey and OS autostart never disagree
 /// with what the user is told. `new.data_dir` is forced to `old.data_dir`
 /// (the folder is only changed through the dedicated commands).
@@ -32,7 +32,11 @@ pub fn apply<E: Effects>(e: &mut E, old: &AppConfig, new: AppConfig) -> Outcome 
         error: Some(error),
     };
 
-    if e.set_hotkey(&new.hotkey).is_err() {
+    // An unchanged hotkey is re-registered (another app may have released
+    // it), but if it is still taken that must not block the other settings:
+    // the user did not ask for anything new there.
+    let hotkey_changed = new.hotkey != old.hotkey;
+    if e.set_hotkey(&new.hotkey).is_err() && hotkey_changed {
         return fail("hotkey_unavailable");
     }
     if e.save_config(&new).is_err() {
@@ -139,6 +143,24 @@ mod tests {
         assert_eq!(out.error, Some("hotkey_unavailable"));
         assert_eq!(f.log, ["hotkey Ctrl+Alt+K"]);
         assert_eq!(out.config, old());
+    }
+
+    #[test]
+    fn unchanged_hotkey_that_cannot_be_registered_does_not_block_other_settings() {
+        let mut f = Fake {
+            fail_hotkey: true,
+            ..Default::default()
+        };
+        let mut n = new_cfg();
+        n.hotkey = old().hotkey;
+        n.language = Some("th".into());
+        let out = apply(&mut f, &old(), n);
+        assert_eq!(out.error, None);
+        assert_eq!(out.config.language.as_deref(), Some("th"));
+        assert!(out.config.autostart);
+        assert_eq!(f.saved.last().unwrap().language.as_deref(), Some("th"));
+        // The re-register was still attempted (the other app may have let go).
+        assert_eq!(f.log[0], format!("hotkey {}", old().hotkey));
     }
 
     #[test]
