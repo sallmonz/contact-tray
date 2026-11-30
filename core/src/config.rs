@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 pub const CONFIG_FILE: &str = "config.json";
 const CONFIG_TMP_FILE: &str = "config.json.tmp";
@@ -81,6 +81,16 @@ pub enum DirCheck {
     NoDataFile,
     Corrupt,
     ExistingFound,
+    /// The data file was written by a newer version of the app: update the
+    /// app (do not restore a backup or create a new folder).
+    UnsupportedVersion,
+    /// The data file exists but could not be read (permissions, a sync
+    /// client holding it, a drive that is not ready).
+    Unreadable,
+    /// The folder is inside the app's install or app-data folders, which an
+    /// update or uninstall may delete. Decided by the app layer with
+    /// `path_is_inside`; `check_data_dir` itself never returns it.
+    InsideAppFolder,
 }
 
 /// Create and delete a small probe file to see whether the directory is writable.
@@ -124,13 +134,69 @@ pub fn check_data_dir(dir: &Path, choice: DirChoice) -> DirCheck {
             Ok(storage::LoadOutcome::Fresh(_)) => DirCheck::NoDataFile,
             // A backup recovery is usable: the next save makes it permanent.
             Ok(_) => DirCheck::Ready,
-            // The UI cannot use a newer-format or unreadable file either,
-            // so these are reported as Corrupt too.
-            Err(
-                StorageError::Corrupt | StorageError::UnsupportedVersion(_) | StorageError::Io(_),
-            ) => DirCheck::Corrupt,
+            Err(StorageError::Corrupt) => DirCheck::Corrupt,
+            Err(StorageError::UnsupportedVersion(_)) => DirCheck::UnsupportedVersion,
+            Err(StorageError::Io(_)) => DirCheck::Unreadable,
         },
     }
+}
+
+/// Make `p` absolute and resolve it as far as the file system allows: the
+/// longest existing prefix is canonicalized (following symlinks), the rest
+/// (which does not exist yet) is normalized lexically (`.` and `..`).
+fn resolve_lenient(p: &Path) -> Option<PathBuf> {
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir().ok()?.join(p)
+    };
+    let comps: Vec<Component<'_>> = abs.components().collect();
+    let (mut out, rest) = (0..=comps.len())
+        .rev()
+        .find_map(|i| {
+            let prefix: PathBuf = comps[..i].iter().collect();
+            fs::canonicalize(&prefix).ok().map(|c| (c, &comps[i..]))
+        })
+        .unwrap_or_else(|| (PathBuf::new(), &comps[..]));
+    for c in rest {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    Some(out)
+}
+
+/// Compare two path components, ignoring letter case when `case_insensitive`.
+fn component_eq(a: &str, b: &str, case_insensitive: bool) -> bool {
+    if case_insensitive {
+        a.to_lowercase() == b.to_lowercase()
+    } else {
+        a == b
+    }
+}
+
+/// True if `dir` is `base` or lies anywhere below it. Both are resolved
+/// (symlinks, `..`, relative paths) as far as they exist; `dir` need not
+/// exist yet. Case-insensitive on Windows and macOS, whose usual file
+/// systems are.
+pub fn path_is_inside(dir: &Path, base: &Path) -> bool {
+    let case_insensitive = cfg!(any(windows, target_os = "macos"));
+    let (Some(d), Some(b)) = (resolve_lenient(dir), resolve_lenient(base)) else {
+        return false;
+    };
+    let (d, b): (Vec<_>, Vec<_>) = (d.components().collect(), b.components().collect());
+    d.len() >= b.len()
+        && b.iter().zip(&d).all(|(x, y)| {
+            component_eq(
+                &x.as_os_str().to_string_lossy(),
+                &y.as_os_str().to_string_lossy(),
+                case_insensitive,
+            )
+        })
 }
 
 #[derive(Debug)]
@@ -370,6 +436,102 @@ mod tests {
         let r = check_data_dir(&p, DirChoice::CreateNew);
         fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(r, DirCheck::NotWritable);
+    }
+
+    #[test]
+    fn new_dir_checks_serialize_snake_case() {
+        for (v, s) in [
+            (DirCheck::UnsupportedVersion, "\"unsupported_version\""),
+            (DirCheck::Unreadable, "\"unreadable\""),
+            (DirCheck::InsideAppFolder, "\"inside_app_folder\""),
+        ] {
+            assert_eq!(serde_json::to_string(&v).unwrap(), s);
+        }
+    }
+
+    #[test]
+    fn use_existing_newer_schema_is_unsupported_version_not_corrupt() {
+        let d = tempfile::tempdir().unwrap();
+        fs::write(
+            d.path().join(DATA_FILE),
+            r#"{"schema_version": 99, "contacts": []}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            check_data_dir(d.path(), DirChoice::UseExisting),
+            DirCheck::UnsupportedVersion
+        );
+    }
+
+    #[test]
+    fn use_existing_unreadable_file_is_unreadable() {
+        let d = tempfile::tempdir().unwrap();
+        // A directory where the data file should be: reading it is an I/O error.
+        fs::create_dir(d.path().join(DATA_FILE)).unwrap();
+        assert_eq!(
+            check_data_dir(d.path(), DirChoice::UseExisting),
+            DirCheck::Unreadable
+        );
+    }
+
+    #[test]
+    fn path_is_inside_basic_cases() {
+        let d = tempfile::tempdir().unwrap();
+        let base = d.path().join("Apps").join("X");
+        fs::create_dir_all(&base).unwrap();
+        let sibling = d.path().join("Apps").join("X2");
+        fs::create_dir_all(&sibling).unwrap();
+        fs::create_dir_all(base.join("data")).unwrap();
+
+        assert!(path_is_inside(&base, &base), "equal");
+        assert!(path_is_inside(&base.join("data"), &base), "existing child");
+        assert!(
+            path_is_inside(&base.join("new").join("deeper"), &base),
+            "non-existent child"
+        );
+        assert!(!path_is_inside(&sibling, &base), "common-prefix sibling");
+        assert!(!path_is_inside(&d.path().join("Apps"), &base), "parent");
+        assert!(
+            path_is_inside(&sibling.join("..").join("X").join("data"), &base),
+            "`..` back into the base"
+        );
+        assert!(
+            !path_is_inside(&base.join("..").join("X2"), &base),
+            "`..` out of the base"
+        );
+        assert!(
+            !path_is_inside(&base.join("ghost").join("..").join("..").join("X2"), &base),
+            "`..` through a non-existent component"
+        );
+    }
+
+    #[test]
+    fn path_is_inside_relative_paths() {
+        let cwd = std::env::current_dir().unwrap();
+        assert!(path_is_inside(Path::new("."), &cwd));
+        assert!(path_is_inside(Path::new("no-such-dir/x"), &cwd));
+        let parent = cwd.parent().unwrap();
+        assert!(!path_is_inside(parent, &cwd));
+        assert!(!path_is_inside(Path::new(".."), &cwd));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn path_is_inside_follows_symlinks() {
+        let d = tempfile::tempdir().unwrap();
+        let base = d.path().join("install");
+        fs::create_dir_all(&base).unwrap();
+        let link = d.path().join("shortcut");
+        std::os::unix::fs::symlink(&base, &link).unwrap();
+        assert!(path_is_inside(&link.join("data"), &base));
+        assert!(path_is_inside(&base, &link));
+    }
+
+    #[test]
+    fn components_equal_respects_case_rule() {
+        assert!(component_eq("Program Files", "program files", true));
+        assert!(!component_eq("Program Files", "program files", false));
+        assert!(component_eq("สมชาย", "สมชาย", false));
     }
 
     fn seed(dir: &Path) {
