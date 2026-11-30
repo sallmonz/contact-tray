@@ -27,10 +27,14 @@ If you see "Windows protected your PC":
 
 ### macOS: Gatekeeper
 
-If macOS says it cannot open the app because the developer cannot be verified, use either way:
+If macOS says it cannot open the app because the developer cannot be verified (or that Apple could not check it for malicious software):
 
-- Right-click (or Control-click) the app in Applications, choose **Open**, then click **Open** again in the window that appears.
-- Or open System Settings, go to Privacy & Security, scroll down, and click **Open Anyway** next to the message about Contact Tray. You may be asked for your password.
+1. Click **Done** (or **OK**) to close the message. Do not click **Move to Trash**.
+2. Open System Settings and go to **Privacy & Security**.
+3. Scroll down to the **Security** part. Next to the message about Contact Tray, click **Open Anyway**.
+4. Confirm with **Open Anyway** (or **Open**) in the next window. You may be asked for your password.
+
+On recent macOS versions this is the reliable way. The older trick (right-click or Control-click the app in Applications and choose **Open**) often no longer offers a way to open an unsigned app; on older macOS versions it may still work.
 
 You only need to do this the first time.
 
@@ -57,7 +61,7 @@ What the messages mean:
 - **A data file already exists here — use it?** You chose to create a new list, but the folder already has contact data. The app will not overwrite it. Click **Use it** to keep working with that data, or **Cancel** and pick a different folder.
 - **The data file in this folder is damaged and cannot be read.** The folder's data cannot be opened and no usable backup was found. Pick another folder, or restore a copy of the folder from your own backup.
 
-Never choose the folder where the program is installed (for example `C:\Program Files`). Windows may not let the app write there, and the data could be lost when the app is updated or uninstalled. A folder in Documents works well.
+**Warning: never choose the folder where the program is installed** (for example `C:\Program Files`, or Applications on a Mac). Windows may not let the app write there, and the data could be lost when the app is updated or uninstalled. A folder in Documents works well.
 
 ## 3. Daily use
 
@@ -67,7 +71,7 @@ Never choose the folder where the program is installed (for example `C:\Program 
 - Or click the Contact Tray icon: in the Windows system tray (you may need the `^` arrow to see hidden icons) or in the macOS menu bar. Right-click the icon for a small menu with Open, Settings and Quit (these three menu words are always shown in English).
 - The app keeps running in the background after you close the window. To stop it completely, right-click the icon and choose Quit.
 
-The window closes when you press Esc or click on another window.
+The window closes when you click on another window. On the search screen, Esc also closes the window. On the other screens (a contact, the add/edit form, Settings) Esc goes back one step instead and does not save anything.
 
 ### Search
 
@@ -138,7 +142,7 @@ Copy the whole data folder now and then to a USB drive or cloud drive. Keep copi
 
 You can choose a folder inside OneDrive or Dropbox as your data folder, which is handy for using the same list on two computers. Please note:
 
-- Do not have the app open on two computers at the same time. If both change the contacts, the last save wins and the other computer's changes can be lost.
+- **Warning: do not have the app open on two computers at the same time with a shared folder.** If both change the contacts, the last save wins and the other computer's changes can be lost.
 - Let the sync finish before you open the app on another computer.
 - The app notices when the data file was changed from outside and reloads it the next time you search or make a change.
 
@@ -195,9 +199,26 @@ This is separate from your contacts. To see the first-run screen again, quit the
 - Download the app only from the official Releases page: https://github.com/sallmonz/contact-tray/releases
 - Back up your data folder regularly (section 5).
 
+### Verify your download
+
+Each release on the Releases page has a file `SHA256SUMS.txt`. It lists a checksum (a long string of letters and numbers) for every installer. If your downloaded file gives the same checksum, it is exactly the file that was published.
+
+1. Download the installer and `SHA256SUMS.txt` from the same release on https://github.com/sallmonz/contact-tray/releases
+2. Work out the checksum of the installer (replace the file name with the one you downloaded):
+   - Windows: open PowerShell in your Downloads folder (in File Explorer, click the address bar, type `powershell` and press Enter), then run:
+     `Get-FileHash .\Contact-Tray_0.1.0_x64-setup.exe -Algorithm SHA256`
+     The result is in the **Hash** column. If it is cut off with `...`, run the same command with ` | Format-List` added at the end.
+   - macOS: open Terminal and run:
+     `shasum -a 256 ~/Downloads/Contact-Tray_0.1.0_aarch64.dmg`
+     The result is the long string before the file name.
+3. Open `SHA256SUMS.txt` (for example with Notepad or TextEdit) and find the line with the same file name. The two strings must be identical. Upper or lower case does not matter (Windows shows capital letters).
+4. If they differ, do not run the file. Delete it and download it again from the official Releases page. If it still differs, report it (see `SECURITY.md` in the repository).
+
+What this does and does not protect against: the checksum catches a download that was damaged or a file that was swapped on its way to you. But the checksums are on the same page as the installers, so someone who could change that page could change both. That is why you should also only ever download from the official address above, never from a copy somewhere else.
+
 ## 9. Known limitations
 
 - The author tests the app on Windows. The macOS version has not been tested by the author yet, so some things may not work as described.
 - The installers are not code-signed, so Windows and macOS show a security warning (section 1).
-- There are no automatic updates. To update, download the new installer from Releases and install it over the old one; your data folder is not affected.
+- There are no automatic updates. To update, download the new installer from Releases and install it over the old one. This should not touch your contacts, because they are stored in your data folder, outside the install folder. This has not been fully verified yet, so back up your data folder first if you are unsure (section 5).
 - The tray menu (Open, Settings, Quit) is always in English.
