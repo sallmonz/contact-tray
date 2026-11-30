@@ -3,6 +3,12 @@ use std::fmt;
 
 pub const SCHEMA_VERSION: u32 = 1;
 
+/// One person in the address book, as stored in `contacts.json`.
+///
+/// Adding a field requires bumping `SCHEMA_VERSION` and writing a migration:
+/// an older app reading a newer file would silently drop the unknown field
+/// the next time it saves (serde ignores unknown fields), losing that data.
+/// The version bump makes older apps refuse the file instead.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub struct Contact {
     pub id: String,
