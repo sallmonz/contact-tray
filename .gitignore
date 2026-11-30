@@ -3,3 +3,4 @@ node_modules/
 dist/
 contacts.json*
 .DS_Store
+src-tauri/gen/
