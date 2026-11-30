@@ -1,5 +1,9 @@
 name: Release
 
+# Runs only when a version tag is pushed. Builds run with a READ-ONLY token and
+# no caches; a single `publish` job (gated by the `release` environment, which
+# the owner configures with a required reviewer) creates the DRAFT release,
+# uploads the installers plus SHA256SUMS.txt. Publishing the draft is manual.
 on:
   push:
     tags: ["v*"]
@@ -7,53 +11,139 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      # Refuse tags that point at commits not on the default branch, i.e. code
+      # that never went through a pull request into main.
+      - name: Tagged commit must be on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SHA: ${{ github.sha }}
+        run: |
+          status=$(gh api "repos/$REPO/compare/$DEFAULT_BRANCH...$SHA" --jq .status)
+          echo "compare $DEFAULT_BRANCH...$SHA: $status"
+          if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
+            echo "::error::Tagged commit $SHA is not on $DEFAULT_BRANCH (status: $status)."
+            exit 1
+          fi
+
   build:
     name: build (${{ matrix.name }})
+    needs: preflight
     runs-on: ${{ matrix.os }}
-    # Only the automatic GITHUB_TOKEN is used; it needs write access to create the draft release.
+    # Read-only on purpose: npm install scripts, cargo build scripts and the
+    # Tauri CLI run here and never see a token that can write to the repo.
     permissions:
-      contents: write
+      contents: read
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - name: windows-x64
             os: windows-latest
             target: x86_64-pc-windows-msvc
             args: --target x86_64-pc-windows-msvc --bundles nsis -- --locked
+            files: nsis/*-setup.exe
           - name: macos-aarch64
             os: macos-latest
             target: aarch64-apple-darwin
             args: --target aarch64-apple-darwin --bundles dmg -- --locked
+            files: dmg/*.dmg
           - name: macos-x86_64
             os: macos-latest
             target: x86_64-apple-darwin
             args: --target x86_64-apple-darwin --bundles dmg -- --locked
+            files: dmg/*.dmg
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # No dependency caches in release builds: a release is built from the
+      # lockfiles alone, never from a cache another workflow run wrote.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-          cache: npm
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: ${{ matrix.target }}
       - run: npm ci
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+      - name: Build installer
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARGS: ${{ matrix.args }}
+        # ARGS is a fixed value from the matrix above; word splitting is intended.
+        run: |
+          # shellcheck disable=SC2086
+          npm run tauri -- build $ARGS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Contact Tray ${{ github.ref_name }}"
-          releaseBody: |
-            Unsigned build: these installers are not code-signed, so Windows SmartScreen and macOS Gatekeeper will warn on first launch. See the [user guide](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/user-guide.md) for how to install and open the app.
-          releaseDraft: true
-          prerelease: false
-          args: ${{ matrix.args }}
+          name: installer-${{ matrix.name }}
+          path: target/${{ matrix.target }}/release/bundle/${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    # Owner-configured: required reviewer + only `v*` tags may deploy.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: installer-*
+          path: assets
+          merge-multiple: true
+      - name: Check installers and write SHA256SUMS.txt
+        working-directory: assets
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          version="${TAG#v}"
+          # Release asset names must not contain spaces (GitHub would rewrite
+          # them), so SHA256SUMS.txt matches the names users download.
+          for f in *' '*; do mv -- "$f" "${f// /-}"; done
+          exe=(*_"${version}"_x64-setup.exe)
+          arm=(*_"${version}"_aarch64.dmg)
+          x64=(*_"${version}"_x64.dmg)
+          all=(*)
+          if [ ${#exe[@]} -ne 1 ] || [ ${#arm[@]} -ne 1 ] || [ ${#x64[@]} -ne 1 ] || [ ${#all[@]} -ne 3 ]; then
+            echo "::error::Expected exactly 1 x64 setup.exe and 2 dmg (aarch64, x64) for version $version."
+            ls -la
+            exit 1
+          fi
+          sha256sum -- "${exe[0]}" "${arm[0]}" "${x64[0]}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          # Never add assets to an existing (draft or published) release.
+          if gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name' | grep -Fxq -- "$TAG"; then
+            echo "::error::A release for $TAG already exists. Delete it first if you mean to rebuild."
+            exit 1
+          fi
+          {
+            echo "Unsigned build: these installers are not code-signed, so Windows SmartScreen and macOS Gatekeeper will warn on first launch. See the [user guide]($SERVER/$GH_REPO/blob/$TAG/docs/user-guide.md) for how to install and open the app."
+            echo
+            echo "Verify your download against \`SHA256SUMS.txt\` (see \"Verify your download\" in the user guide). Only files from $SERVER/$GH_REPO/releases are official."
+          } > notes.md
+          gh release create "$TAG" --draft --verify-tag \
+            --title "Contact Tray $TAG" --notes-file notes.md \
+            assets/*.exe assets/*.dmg assets/SHA256SUMS.txt
