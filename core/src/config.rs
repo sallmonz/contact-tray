@@ -12,6 +12,7 @@ pub const CONFIG_FILE: &str = "config.json";
 const CONFIG_TMP_FILE: &str = "config.json.tmp";
 const PROBE_FILE: &str = ".contact-tray-write-probe";
 const COPY_TMP_FILE: &str = "contacts.json.tmp";
+const BACKUP_TMP_FILE: &str = "contacts.json.bak.tmp";
 const DEFAULT_HOTKEY: &str = "CmdOrCtrl+Shift+Space";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,9 +156,24 @@ impl From<std::io::Error> for CopyError {
     }
 }
 
+/// Copy `src` to `dest` through `tmp` (synced, then renamed into place).
+fn copy_atomic(src: &Path, dest: &Path, tmp: &Path) -> std::io::Result<()> {
+    let result = (|| {
+        let bytes = fs::read(src)?;
+        write_synced(tmp, &bytes)?;
+        fs::rename(tmp, dest)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
+}
+
 /// Copy `contacts.json` (and `contacts.json.bak` if present) from `from` to
-/// `to`. Creates `to`, refuses if it already has a data file, never deletes
-/// anything in `from`.
+/// `to`. Creates `to`, refuses if it already has a data file or backup, never
+/// deletes anything in `from`. The backup is copied first so a failure never
+/// leaves a main file behind that would block a retry; on failure the files
+/// this call created are removed.
 pub fn copy_data(from: &Path, to: &Path) -> Result<(), CopyError> {
     let src = from.join(DATA_FILE);
     if !src.is_file() {
@@ -168,18 +184,20 @@ pub fn copy_data(from: &Path, to: &Path) -> Result<(), CopyError> {
     }
     fs::create_dir_all(to)?;
     let dest = to.join(DATA_FILE);
-    if dest.exists() {
+    let dest_bak = to.join(BACKUP_FILE);
+    if dest.exists() || dest_bak.exists() {
         return Err(CopyError::TargetHasData);
     }
-    let tmp = to.join(COPY_TMP_FILE);
-    let result = fs::copy(&src, &tmp).and_then(|_| fs::rename(&tmp, &dest));
-    if let Err(e) = result {
-        let _ = fs::remove_file(&tmp);
-        return Err(e.into());
+    let src_bak = from.join(BACKUP_FILE);
+    let copy_bak = src_bak.exists();
+    if copy_bak {
+        copy_atomic(&src_bak, &dest_bak, &to.join(BACKUP_TMP_FILE))?;
     }
-    let bak = from.join(BACKUP_FILE);
-    if bak.is_file() {
-        fs::copy(&bak, to.join(BACKUP_FILE))?;
+    if let Err(e) = copy_atomic(&src, &dest, &to.join(COPY_TMP_FILE)) {
+        if copy_bak {
+            let _ = fs::remove_file(&dest_bak);
+        }
+        return Err(e.into());
     }
     Ok(())
 }
@@ -390,5 +408,42 @@ mod tests {
         assert!(!to.join(BACKUP_FILE).exists());
         let r = copy_data(&d.path().join("ghost"), &d.path().join("to2"));
         assert!(matches!(r, Err(CopyError::Io(_))));
+    }
+
+    #[test]
+    fn copy_data_refuses_when_target_has_only_bak() {
+        let d = tempfile::tempdir().unwrap();
+        let (from, to) = (d.path().join("from"), d.path().join("to"));
+        seed(&from);
+        fs::create_dir_all(&to).unwrap();
+        fs::write(to.join(BACKUP_FILE), "precious").unwrap();
+        assert!(matches!(
+            copy_data(&from, &to),
+            Err(CopyError::TargetHasData)
+        ));
+        assert_eq!(
+            fs::read_to_string(to.join(BACKUP_FILE)).unwrap(),
+            "precious"
+        );
+        assert!(!to.join(DATA_FILE).exists());
+    }
+
+    #[test]
+    fn copy_data_failure_leaves_no_partial_state_and_retry_works() {
+        let d = tempfile::tempdir().unwrap();
+        let (from, to) = (d.path().join("from"), d.path().join("to"));
+        fs::create_dir_all(&from).unwrap();
+        fs::write(from.join(DATA_FILE), "main").unwrap();
+        // A directory named like the backup makes copying it fail.
+        fs::create_dir(from.join(BACKUP_FILE)).unwrap();
+        assert!(matches!(copy_data(&from, &to), Err(CopyError::Io(_))));
+        let left: Vec<_> = fs::read_dir(&to)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert!(left.is_empty(), "left behind: {left:?}");
+        fs::remove_dir(from.join(BACKUP_FILE)).unwrap();
+        copy_data(&from, &to).unwrap();
+        assert_eq!(fs::read_to_string(to.join(DATA_FILE)).unwrap(), "main");
     }
 }
