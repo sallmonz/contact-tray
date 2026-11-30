@@ -21,6 +21,8 @@ function makeCtx(over: Partial<Ctx> = {}): Ctx {
   return {
     lang: "en",
     settings: { data_dir: "/x", hotkey: "", clipboard_prefill: true, autostart: false, language: null },
+    startup: { setupReason: null, previousDir: null, suggestedDir: null },
+    retryStartup: vi.fn(),
     go: vi.fn(), refreshState: vi.fn(), fail: vi.fn(), ok: vi.fn(),
     t: (k: string) => t(k, "en"),
     ...over,
@@ -104,6 +106,64 @@ describe("search view", () => {
     handle.onShown?.();
     await vi.waitFor(() => expect(invoke.mock.calls.filter((c) => c[0] === "search_contacts").length).toBeGreaterThan(1));
     expect(ctx.fail).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Name <addr> pasted from Outlook", "Somchai Jaidee <Somchai@ACME.example>"],
+    ["a mailto: link", "mailto:somchai@acme.example"],
+  ])("searches for the address when %s is pasted", async (_n, pasted) => {
+    type(root, pasted);
+    await vi.waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("search_contacts", { query: "somchai@acme.example" }),
+    );
+  });
+
+  it("sends plain text queries unchanged", async () => {
+    type(root, "สมชาย ใจ");
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("search_contacts", { query: "สมชาย ใจ" }));
+  });
+
+  const enter = () =>
+    (root.querySelector("input") as HTMLInputElement).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+
+  it("Enter with no results adds a contact prefilled with the pasted email", async () => {
+    invoke.mockImplementation(async (cmd: string) => (cmd === "search_contacts" ? [] : undefined));
+    // Enter right after pasting, before the debounced search ran.
+    type(root, "New Person <New.Person@Example.test>");
+    enter();
+    await vi.waitFor(() =>
+      expect(ctx.go).toHaveBeenCalledWith({ name: "form", prefill: { email: "new.person@example.test" } }),
+    );
+  });
+
+  it("Enter with no results and plain text prefills the name", async () => {
+    invoke.mockImplementation(async (cmd: string) => (cmd === "search_contacts" ? [] : undefined));
+    type(root, "มาลี ใหม่");
+    enter();
+    await vi.waitFor(() => expect(ctx.go).toHaveBeenCalledWith({ name: "form", prefill: { name: "มาลี ใหม่" } }));
+  });
+
+  it("Enter on an empty box with no contacts does not open the form", async () => {
+    handle.dispose();
+    root.replaceChildren();
+    invoke.mockImplementation(async (cmd: string) => (cmd === "search_contacts" ? [] : undefined));
+    handle = mountSearch(root, ctx);
+    await vi.waitFor(() => expect(root.querySelector(".status")?.textContent).toBe("No contacts yet — press “Add contact”"));
+    enter();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(ctx.go).not.toHaveBeenCalled();
+  });
+
+  it("Enter typed before the debounced search uses the results for the current text", async () => {
+    invoke.mockImplementation(async (cmd: string, args?: { query: string }) =>
+      cmd === "search_contacts" ? (args?.query === "malee@acme.example" ? [malee] : [somchai, malee]) : undefined,
+    );
+    await vi.waitFor(() => expect(root.querySelectorAll(".row").length).toBe(2));
+    type(root, "malee@acme.example");
+    enter();
+    await vi.waitFor(() => expect(ctx.go).toHaveBeenCalledWith({ name: "card", contact: malee }));
   });
 
   it("stops handling keys after dispose", () => {

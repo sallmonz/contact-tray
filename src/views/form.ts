@@ -131,5 +131,16 @@ export function mountForm(
   document.addEventListener("keydown", onKey);
   name.input.focus();
 
-  return { dispose: () => document.removeEventListener("keydown", onKey) };
+  // The window hides when it loses focus. When it is shown again the form is
+  // kept as typed (see controller.ts); put the cursor back where it was.
+  let lastFocused: HTMLElement = name.input;
+  const onFocusIn = (ev: FocusEvent) => {
+    if (ev.target instanceof HTMLElement) lastFocused = ev.target;
+  };
+  form.addEventListener("focusin", onFocusIn);
+
+  return {
+    dispose: () => document.removeEventListener("keydown", onKey),
+    onShown: () => (lastFocused.isConnected ? lastFocused : name.input).focus(),
+  };
 }

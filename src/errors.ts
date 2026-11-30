@@ -29,6 +29,7 @@ export const KNOWN_ERRORS = [
   "autostart_failed",
   "target_has_data",
   "window_error",
+  "inside_app_folder",
 ] as const;
 
 export function errorKey(code: string): string {
@@ -39,9 +40,24 @@ export function dirCheckKey(check: DirCheck): string {
   return `dir.${check}`;
 }
 
-/** Startup notices the backend can put in `get_app_state().notice`. */
-export const NOTICE_CODES = ["recovered_from_backup", "hotkey_unavailable"] as const;
+/**
+ * Notices: `get_app_state().notice` at startup, and the `data-notice` event
+ * (src-tauri/src/commands.rs, `Notice::code()` in core/src/library.rs).
+ */
+export const NOTICE_CODES = [
+  "recovered_from_backup",
+  "hotkey_unavailable",
+  "data_file_missing",
+  "data_file_damaged",
+] as const;
 
 export function noticeKey(code: string): string {
   return (NOTICE_CODES as readonly string[]).includes(code) ? `notice.${code}` : "err.unknown";
+}
+
+/** `get_app_state().setup_reason` values (see `setup_reason_for_*` in commands.rs). */
+export const SETUP_REASONS = ["missing", "corrupt", "unsupported_version", "io_error"] as const;
+
+export function setupReasonKey(reason: string): string {
+  return (SETUP_REASONS as readonly string[]).includes(reason) ? `setup.reason_${reason}` : "err.unknown";
 }

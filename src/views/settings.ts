@@ -57,7 +57,7 @@ export function mountSettings(root: HTMLElement, ctx: Ctx, flashKey?: string): V
     folderMsg.classList.remove("error");
     let picked: string | null;
     try {
-      picked = await pickFolder();
+      picked = await pickFolder(ctx.startup.suggestedDir);
     } catch (e) {
       folderMsg.classList.add("error");
       folderMsg.textContent = ctx.t(errorKey(errCode(e)));

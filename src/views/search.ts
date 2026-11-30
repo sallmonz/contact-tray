@@ -29,6 +29,11 @@ export function mountSearch(root: HTMLElement, ctx: Ctx): ViewHandle {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let seq = 0;
   let disposed = false;
+  /** The query `results` belong to (null before the first search returns). */
+  let shownQuery: string | null = null;
+
+  /** What is sent to the backend: a pasted `Name <addr>` or `mailto:` becomes the address. */
+  const queryText = () => extractEmail(input.value) ?? input.value;
 
   function addNew(): void {
     const q = input.value.trim();
@@ -61,11 +66,13 @@ export function mountSearch(root: HTMLElement, ctx: Ctx): ViewHandle {
 
   async function runSearch(): Promise<void> {
     const mine = ++seq;
+    const q = queryText();
     try {
-      const found = await searchContacts(input.value);
+      const found = await searchContacts(q);
       if (disposed || mine !== seq) return;
       ctx.ok();
       results = found;
+      shownQuery = q;
       selected = 0;
       render();
     } catch (e) {
@@ -88,12 +95,22 @@ export function mountSearch(root: HTMLElement, ctx: Ctx): ViewHandle {
       selected = moveIndex(selected, results.length, ev.key);
       render();
     } else if (ev.key === "Enter" && ev.target === input) {
-      const c = results[selected];
-      if (c) {
-        ev.preventDefault();
-        ctx.go({ name: "card", contact: c });
-      }
+      ev.preventDefault();
+      void onEnter();
     }
+  }
+
+  /** Open the selected result; with no results, add the typed/pasted text as a new contact. */
+  async function onEnter(): Promise<void> {
+    if (shownQuery !== queryText()) {
+      // Enter came before the debounced search: search the current text first.
+      clearTimeout(timer);
+      await runSearch();
+      if (disposed || shownQuery !== queryText()) return;
+    }
+    const c = results[selected];
+    if (c) ctx.go({ name: "card", contact: c });
+    else if (input.value.trim() !== "") addNew();
   }
 
   input.addEventListener("input", schedule);

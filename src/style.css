@@ -74,3 +74,7 @@ button.link { border: 0; color: var(--accent); padding: 2px 0; }
 .option { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 .path { color: var(--muted); overflow-wrap: anywhere; margin: 6px 0; }
 .confirm { display: flex; gap: 8px; align-items: center; }
+/* Setup screen with an unusable configured folder (setup.ts). */
+.previous-dir, .suggested { margin: 4px 0; font-size: 13px; }
+.previous-dir .path, .suggested .path { margin: 0; }
+.keep-hint { font-weight: 600; border-left: 3px solid var(--danger); }

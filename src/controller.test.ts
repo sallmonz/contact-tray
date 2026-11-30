@@ -40,7 +40,7 @@ const calls = (cmd: string) => invoke.mock.calls.filter((c) => c[0] === cmd);
 
 beforeEach(() => {
   handlers = {};
-  state = { needs_setup: false, settings, notice: null };
+  state = { needs_setup: false, settings, notice: null, setup_reason: null, previous_dir: null, suggested_dir: null };
   setupResults = [];
   invoke.mockReset();
   readText.mockReset();
@@ -57,7 +57,6 @@ beforeEach(() => {
 describe("window-shown", () => {
   it.each([
     ["card", { name: "card", contact: somchai }],
-    ["form", { name: "form" }],
     ["settings", { name: "settings" }],
   ] as const)("returns from %s to a focused search and tries the clipboard prefill", async (_n, route) => {
     const { app, ctrl } = await boot();
@@ -68,6 +67,23 @@ describe("window-shown", () => {
     expect(input).not.toBeNull();
     expect(document.activeElement).toBe(input);
     await vi.waitFor(() => expect(readText).toHaveBeenCalled());
+  });
+
+  it("stays on the add form with the typed values intact (click-away to copy from Outlook)", async () => {
+    const { app, ctrl } = await boot();
+    ctrl.ctx.go({ name: "form", prefill: { email: "new@acme.example" } });
+    const form = app.querySelector("form")!;
+    const inputs = form.querySelectorAll<HTMLInputElement>("input");
+    inputs[0].value = "สมหญิง รักดี";
+    const company = inputs[3];
+    company.value = "Acme Thailand";
+    company.focus();
+    fire("window-shown");
+    expect(app.querySelector("form")).toBe(form);
+    expect(form.querySelectorAll<HTMLInputElement>("input")[0].value).toBe("สมหญิง รักดี");
+    expect(form.querySelectorAll<HTMLInputElement>("input")[2].value).toBe("new@acme.example");
+    expect(document.activeElement).toBe(company);
+    expect(readText).not.toHaveBeenCalled();
   });
 
   it("does not reset the first-run setup view", async () => {
@@ -89,6 +105,101 @@ describe("window-shown", () => {
     await boot();
     fire("window-shown");
     expect(calls("get_app_state").length).toBe(1);
+  });
+});
+
+describe("data-notice", () => {
+  it.each([
+    ["data_file_missing", "removed outside the app"],
+    ["data_file_damaged", "damaged copy"],
+    ["recovered_from_backup", "restored from the latest backup"],
+  ])("shows %s as a dismissible banner", async (code, text) => {
+    const { app } = await boot();
+    fire("data-notice", code);
+    const banner = app.querySelector(".banner")!;
+    expect(banner.textContent).toContain(text);
+    (banner.querySelector("button") as HTMLButtonElement).click();
+    expect(app.querySelector(".banner")).toBeNull();
+  });
+
+  it("shows an unknown code as a generic message", async () => {
+    const { app } = await boot();
+    fire("data-notice", "brand_new");
+    expect(app.querySelector(".banner")?.textContent).toContain("unexpected");
+  });
+});
+
+describe("setup with an unusable configured folder", () => {
+  const unusable = (reason: string): AppState => ({
+    ...state,
+    needs_setup: true,
+    setup_reason: reason,
+    previous_dir: "E:\\Contacts",
+    suggested_dir: "C:\\Users\\a\\Documents\\Contact Tray",
+  });
+
+  it.each([
+    ["missing", "cannot be found right now", true],
+    ["io_error", "could not be read right now", true],
+    ["corrupt", "damaged", false],
+    ["unsupported_version", "newer version", true],
+  ])("explains %s, shows the old folder and a do-not-create-new hint", async (reason, text, hint) => {
+    state = unusable(reason);
+    const { app } = await boot();
+    expect(app.querySelector(".setup-reason")?.textContent).toContain(text);
+    expect(app.querySelector(".previous-dir")?.textContent).toContain("E:\\Contacts");
+    expect(app.querySelector(".keep-hint") !== null).toBe(hint);
+  });
+
+  it("unsupported_version says to update, not to restore a backup", async () => {
+    state = unusable("unsupported_version");
+    const { app } = await boot();
+    const text = app.querySelector(".setup-reason")?.textContent ?? "";
+    expect(text).toContain("update");
+    expect(text).toContain("Do not restore");
+  });
+
+  it("Try again re-reads the app state and opens search once the folder is back", async () => {
+    state = unusable("missing");
+    const { app } = await boot();
+    state = { ...state, needs_setup: false, setup_reason: null, previous_dir: null };
+    (app.querySelector(".retry") as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(app.querySelector(".search-input")).not.toBeNull());
+    expect(calls("get_app_state").length).toBe(2);
+  });
+
+  it("Try again stays on setup with the new reason while still unusable", async () => {
+    state = unusable("missing");
+    const { app } = await boot();
+    state = unusable("io_error");
+    (app.querySelector(".retry") as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(app.querySelector(".setup-reason")?.textContent).toContain("could not be read"));
+  });
+
+  it("first run shows the suggested folder and no reason or retry", async () => {
+    state = { ...state, needs_setup: true, suggested_dir: "/home/a/Documents/Contact Tray" };
+    const { app } = await boot();
+    expect(app.querySelector(".setup-reason")).toBeNull();
+    expect(app.querySelector(".retry")).toBeNull();
+    expect(app.querySelector(".suggested")?.textContent).toContain("/home/a/Documents/Contact Tray");
+  });
+
+  it("opens the folder picker at the suggested folder", async () => {
+    state = { ...state, needs_setup: true, suggested_dir: "/home/a/Documents/Contact Tray" };
+    openDialog.mockResolvedValue(null);
+    const { app } = await boot();
+    app.querySelector<HTMLButtonElement>("button.primary")!.click();
+    await vi.waitFor(() => expect(openDialog).toHaveBeenCalled());
+    expect(openDialog.mock.calls[0][0]).toMatchObject({ directory: true, defaultPath: "/home/a/Documents/Contact Tray" });
+  });
+
+  it("explains inside_app_folder from setup_data_dir", async () => {
+    state = { ...state, needs_setup: true };
+    setupResults = ["inside_app_folder"];
+    openDialog.mockResolvedValue("C:\\Program Files\\Contact Tray\\data");
+    const { app } = await boot();
+    app.querySelector<HTMLButtonElement>("button.primary")!.click();
+    await vi.waitFor(() => expect(app.querySelector(".result")?.textContent).toContain("belongs to the app"));
   });
 });
 

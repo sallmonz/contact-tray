@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ErrorDedupe, dirCheckKey, errorKey } from "./errors";
+import type { DirCheck } from "./api";
+import { ErrorDedupe, SETUP_REASONS, dirCheckKey, errorKey, setupReasonKey } from "./errors";
+
+const ALL_DIR_CHECKS: DirCheck[] = [
+  "ready", "missing", "not_a_directory", "not_writable", "no_data_file", "corrupt", "existing_found",
+  "unsupported_version", "unreadable", "inside_app_folder",
+];
 
 describe("ErrorDedupe", () => {
   it("reports a code once until a success resets it", () => {
@@ -23,7 +29,7 @@ describe("errorKey", () => {
 
 describe("dirCheckKey", () => {
   it("maps every DirCheck value", () => {
-    for (const v of ["ready", "missing", "not_a_directory", "not_writable", "no_data_file", "corrupt", "existing_found"] as const) {
+    for (const v of ALL_DIR_CHECKS) {
       expect(dirCheckKey(v)).toBe(`dir.${v}`);
     }
   });
@@ -36,7 +42,7 @@ describe("dictionary coverage of dynamic keys", () => {
   it("has a message for every known error code, unknown and every DirCheck", () => {
     for (const c of KNOWN_ERRORS) expect(DICT[errorKey(c)], c).toBeDefined();
     expect(DICT["err.unknown"]).toBeDefined();
-    for (const v of ["ready", "missing", "not_a_directory", "not_writable", "no_data_file", "corrupt", "existing_found"] as const) {
+    for (const v of ALL_DIR_CHECKS) {
       expect(DICT[dirCheckKey(v)], v).toBeDefined();
     }
   });
@@ -50,5 +56,22 @@ describe("startup notices", () => {
       expect(DICT[`notice.${c}`]?.en, c).toBeTruthy();
     }
     expect(noticeKey("new_code")).toBe("err.unknown");
+  });
+});
+
+describe("setup reasons", () => {
+  it("every reason from get_app_state has both translations; unknown falls back", () => {
+    expect([...SETUP_REASONS]).toEqual(["missing", "corrupt", "unsupported_version", "io_error"]);
+    for (const r of SETUP_REASONS) {
+      expect(DICT[setupReasonKey(r)]?.th, r).toBeTruthy();
+      expect(DICT[setupReasonKey(r)]?.en, r).toBeTruthy();
+    }
+    expect(setupReasonKey("new_reason")).toBe("err.unknown");
+  });
+
+  it("the new data notices and inside_app_folder error are known", () => {
+    expect(NOTICE_CODES).toContain("data_file_missing");
+    expect(NOTICE_CODES).toContain("data_file_damaged");
+    expect(errorKey("inside_app_folder")).toBe("err.inside_app_folder");
   });
 });

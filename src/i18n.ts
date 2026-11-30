@@ -16,6 +16,14 @@ export const DICT: Record<string, Entry> = {
     th: "ไฟล์ข้อมูลเสียหาย จึงกู้คืนจากไฟล์สำรองล่าสุดแล้ว",
     en: "The data file was damaged; it was restored from the latest backup.",
   },
+  "notice.data_file_missing": {
+    th: "ไฟล์ข้อมูลถูกลบจากภายนอกโปรแกรม รายชื่อของคุณยังอยู่ในโปรแกรมครบ และจะถูกบันทึกลงไฟล์อีกครั้งเมื่อคุณเพิ่มหรือแก้ไขรายชื่อครั้งถัดไป (เพิ่มหรือแก้ไขอะไรสักอย่างตอนนี้เพื่อบันทึกทันที)",
+    en: "The data file was removed outside the app. Your contacts are still here in the app; they will be saved to the file again on your next change (add or edit something now to save them right away).",
+  },
+  "notice.data_file_damaged": {
+    th: "ไฟล์ข้อมูลถูกแทนที่ด้วยไฟล์ที่เสียหายจากภายนอกโปรแกรม (เช่น โปรแกรมซิงก์) รายชื่อของคุณยังอยู่ในโปรแกรมครบ และการเพิ่มหรือแก้ไขครั้งถัดไปจะบันทึกทับไฟล์ที่เสียหาย",
+    en: "The data file was replaced by a damaged copy outside the app (for example by a sync app). Your contacts are still here in the app; your next change saves them over the damaged file.",
+  },
   "notice.hotkey_unavailable": {
     th: "ลงทะเบียนปุ่มลัดไม่ได้ (อาจมีโปรแกรมอื่นใช้อยู่) เปลี่ยนได้ที่ตั้งค่า",
     en: "The global shortcut could not be registered (another app may use it). Change it in Settings.",
@@ -26,7 +34,7 @@ export const DICT: Record<string, Entry> = {
   "search.settings": { th: "ตั้งค่า", en: "Settings" },
   "search.empty": { th: "ไม่พบรายชื่อ", en: "No contacts found" },
   "search.none": { th: "ยังไม่มีรายชื่อ — กด “เพิ่มคนใหม่”", en: "No contacts yet — press “Add contact”" },
-  "search.hint": { th: "↑↓ เลือก · Enter เปิด · Esc ซ่อน", en: "↑↓ select · Enter open · Esc hide" },
+  "search.hint": { th: "↑↓ เลือก · Enter เปิด (ไม่พบ = เพิ่ม) · Esc ซ่อน", en: "↑↓ select · Enter open (none found = add) · Esc hide" },
   "search.list_label": { th: "ผลการค้นหา", en: "Search results" },
 
   "card.edit": { th: "แก้ไข", en: "Edit" },
@@ -65,6 +73,30 @@ export const DICT: Record<string, Entry> = {
     en: "The data folder could not be found (it may have been moved or deleted). Please choose a folder again.",
   },
 
+  "setup.reason_missing": {
+    th: "ตอนนี้หาโฟลเดอร์ข้อมูลของคุณไม่พบ อาจอยู่บนไดรฟ์ USB หรือไดรฟ์เครือข่ายที่ยังไม่ได้เชื่อมต่อ หรืออยู่ในโฟลเดอร์ซิงก์ (OneDrive, Dropbox, Google Drive) ที่ยังเริ่มทำงานไม่เสร็จ เชื่อมต่อให้เรียบร้อยแล้วกด “ลองอีกครั้ง”",
+    en: "Your data folder cannot be found right now. It may be on a USB or network drive that is not connected, or in a sync folder (OneDrive, Dropbox, Google Drive) that has not finished starting. Connect it, then press “Try again”.",
+  },
+  "setup.reason_io_error": {
+    th: "ตอนนี้อ่านโฟลเดอร์หรือไฟล์ข้อมูลของคุณไม่ได้ (สิทธิ์การเข้าถึง โปรแกรมซิงก์กำลังใช้ไฟล์อยู่ หรือไดรฟ์ยังไม่พร้อม) ตรวจสอบว่าเปิดโฟลเดอร์นี้ได้ตามปกติ แล้วกด “ลองอีกครั้ง”",
+    en: "Your data folder or data file could not be read right now (permissions, a sync app using the file, or a drive that is not ready). Check that you can open the folder normally, then press “Try again”.",
+  },
+  "setup.reason_corrupt": {
+    th: "ทั้งไฟล์ข้อมูล (contacts.json) และไฟล์สำรอง (contacts.json.bak) ในโฟลเดอร์ข้อมูลของคุณเสียหาย อ่านไม่ได้ โปรแกรมไม่ได้แก้ไขไฟล์ใด ๆ ถ้ามีสำเนาอื่น (เช่น ประวัติเวอร์ชันของโปรแกรมซิงก์ หรือสำเนาที่คุณสำรองไว้) ให้นำกลับมาไว้ในโฟลเดอร์นั้นแล้วกด “ลองอีกครั้ง” ดูหัวข้อ “แก้ปัญหา” ในคู่มือ",
+    en: "Both the data file (contacts.json) and its backup (contacts.json.bak) in your data folder are damaged and cannot be read. Nothing was changed. If you have another copy (your sync app's version history or your own backup), put it back in that folder and press “Try again”. See “Troubleshooting” in the user guide.",
+  },
+  "setup.reason_unsupported_version": {
+    th: "ไฟล์ข้อมูลถูกบันทึกโดย Contact Tray รุ่นใหม่กว่ารุ่นนี้ กรุณาอัปเดตโปรแกรมเป็นรุ่นล่าสุดแล้วเปิดใหม่ อย่ากู้คืนจากไฟล์สำรองและอย่าสร้างไฟล์ข้อมูลใหม่ เพราะจะทำให้ไม่เห็นข้อมูลล่าสุด",
+    en: "The data file was saved by a newer version of Contact Tray. Please update this app to the latest version, then start it again. Do not restore a backup or create a new data file: you would lose sight of your newest data.",
+  },
+  "setup.previous_dir": { th: "โฟลเดอร์ข้อมูลของคุณ:", en: "Your data folder:" },
+  "setup.retry": { th: "ลองอีกครั้ง", en: "Try again" },
+  "setup.keep_hint": {
+    th: "ถ้าโฟลเดอร์เดิมแค่ยังเข้าถึงไม่ได้ชั่วคราว อย่าเลือก “สร้างใหม่” — จะทำให้มีรายชื่อแยกกันสองชุด ให้ทำให้โฟลเดอร์พร้อมใช้งานแล้วกด “ลองอีกครั้ง”",
+    en: "If your old folder is only temporarily unavailable, do not choose “Create new” — you would end up with two separate lists. Make the folder available and press “Try again”.",
+  },
+  "setup.suggested": { th: "โฟลเดอร์ที่แนะนำ:", en: "Suggested folder:" },
+
   "dir.ready": { th: "โฟลเดอร์พร้อมใช้งาน", en: "The folder is ready." },
   "dir.missing": { th: "ไม่พบโฟลเดอร์นี้", en: "That folder does not exist." },
   "dir.not_a_directory": { th: "ตำแหน่งนี้ไม่ใช่โฟลเดอร์", en: "That path is not a folder." },
@@ -79,6 +111,18 @@ export const DICT: Record<string, Entry> = {
   "dir.corrupt": {
     th: "ไฟล์ข้อมูลในโฟลเดอร์นี้เสียหาย อ่านไม่ได้",
     en: "The data file in this folder is damaged and cannot be read.",
+  },
+  "dir.unsupported_version": {
+    th: "ไฟล์ข้อมูลในโฟลเดอร์นี้บันทึกโดย Contact Tray รุ่นใหม่กว่า กรุณาอัปเดตโปรแกรมก่อน อย่ากู้คืนจากไฟล์สำรอง",
+    en: "The data file in this folder was saved by a newer version of Contact Tray. Update this app first; do not restore a backup.",
+  },
+  "dir.unreadable": {
+    th: "อ่านไฟล์ข้อมูลในโฟลเดอร์นี้ไม่ได้ (สิทธิ์การเข้าถึง โปรแกรมซิงก์ หรือไดรฟ์ยังไม่พร้อม) ตรวจสอบว่าเปิดโฟลเดอร์ได้ตามปกติแล้วลองอีกครั้ง",
+    en: "The data file in this folder could not be read (permissions, a sync app, or a drive that is not ready). Check that you can open the folder normally and try again.",
+  },
+  "dir.inside_app_folder": {
+    th: "โฟลเดอร์นี้เป็นของตัวโปรแกรมเอง (โฟลเดอร์ติดตั้งหรือโฟลเดอร์ตั้งค่า) การอัปเดตหรือถอนการติดตั้งอาจลบทิ้งได้ เลือกโฟลเดอร์ของคุณเอง เช่น ใน Documents",
+    en: "This folder belongs to the app itself (its install or settings folder); updating or uninstalling the app could delete it. Choose a folder of your own, for example in Documents.",
   },
   "dir.existing_found": {
     th: "มีไฟล์ข้อมูลอยู่ในโฟลเดอร์นี้แล้ว — ต้องการใช้ไฟล์นี้หรือไม่?",
@@ -118,6 +162,10 @@ export const DICT: Record<string, Entry> = {
   },
   "err.autostart_failed": { th: "ตั้งค่าเปิดอัตโนมัติไม่สำเร็จ", en: "Could not change the start-at-login setting." },
   "err.target_has_data": { th: "โฟลเดอร์ปลายทางมีไฟล์ข้อมูลอยู่แล้ว เลือกโฟลเดอร์ว่าง", en: "The target folder already contains data. Choose an empty folder." },
+  "err.inside_app_folder": {
+    th: "โฟลเดอร์นี้เป็นของตัวโปรแกรมเอง (โฟลเดอร์ติดตั้งหรือโฟลเดอร์ตั้งค่า) การอัปเดตหรือถอนการติดตั้งอาจลบทิ้งได้ เลือกโฟลเดอร์ของคุณเอง เช่น ใน Documents",
+    en: "This folder belongs to the app itself (its install or settings folder); updating or uninstalling the app could delete it. Choose a folder of your own, for example in Documents.",
+  },
   "err.window_error": { th: "ซ่อนหน้าต่างไม่สำเร็จ", en: "Could not hide the window." },
   "err.unknown": { th: "เกิดข้อผิดพลาดที่ไม่คาดคิด", en: "An unexpected error occurred." },
 };

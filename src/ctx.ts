@@ -16,9 +16,19 @@ export interface ViewHandle {
   onShown?(): void;
 }
 
+/** Data-folder details from `get_app_state`, for the setup screen. */
+export interface StartupInfo {
+  setupReason: string | null;
+  previousDir: string | null;
+  suggestedDir: string | null;
+}
+
 export interface Ctx {
   lang: Lang;
   settings: AppConfig;
+  startup: StartupInfo;
+  /** Re-read `get_app_state` (re-opens the data folder) and go to search or setup. */
+  retryStartup(): Promise<void>;
   go(route: Route): void;
   /** Re-read `get_app_state` (only after setup/change-folder/save-settings). */
   refreshState(): Promise<void>;

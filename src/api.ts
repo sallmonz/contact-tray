@@ -38,7 +38,10 @@ export type DirCheck =
   | "not_writable"
   | "no_data_file"
   | "corrupt"
-  | "existing_found";
+  | "existing_found"
+  | "unsupported_version"
+  | "unreadable"
+  | "inside_app_folder";
 
 export type AddOutcome = { kind: "added" | "existing"; contact: Contact };
 
@@ -47,6 +50,12 @@ export interface AppState {
   settings: AppConfig;
   /** "recovered_from_backup" | "hotkey_unavailable" | null */
   notice: string | null;
+  /** Why the configured folder cannot be used: see SETUP_REASONS (errors.ts). */
+  setup_reason: string | null;
+  /** The configured folder that cannot be used (only with setup_reason). */
+  previous_dir: string | null;
+  /** Suggested folder for new data (Documents/Contact Tray; may not exist yet). */
+  suggested_dir: string | null;
 }
 
 /** Tauri rejects with the backend's `Err(String)` code; normalize to a string. */

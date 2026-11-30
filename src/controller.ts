@@ -38,6 +38,11 @@ let route: Route = { name: "search" };
 const ctx: Ctx = {
   lang: pickLanguage(deps.systemLocale),
   settings: { data_dir: null, hotkey: "CmdOrCtrl+Shift+Space", clipboard_prefill: true, autostart: false, language: null },
+  startup: { setupReason: null, previousDir: null, suggestedDir: null },
+  async retryStartup() {
+    await refreshState();
+    go(needsSetup ? { name: "setup" } : { name: "search" });
+  },
   t: (key) => translate(key, ctx.lang),
   go,
   refreshState,
@@ -105,6 +110,11 @@ function applyState(s: AppState): void {
   ctx.lang = pickLanguage(deps.systemLocale, s.settings.language);
   document.documentElement.lang = ctx.lang;
   needsSetup = s.needs_setup;
+  ctx.startup = {
+    setupReason: s.setup_reason ?? null,
+    previousDir: s.previous_dir ?? null,
+    suggestedDir: s.suggested_dir ?? null,
+  };
   // Startup notices (recovered_from_backup / hotkey_unavailable) stay until dismissed.
   if (s.notice) setBanner("notice", { key: noticeKey(s.notice) });
   else renderBanners();
@@ -123,10 +133,16 @@ async function start(): Promise<void> {
   go(needsSetup ? { name: "setup" } : { name: "search" });
 
   await deps.listen("window-shown", () => {
-    // Hotkey -> search: every view but search and first-run setup resets to search.
-    if (route.name !== "search" && route.name !== "setup") go({ name: "search" });
+    // Hotkey -> search for the card and settings. The add/edit form stays as
+    // it was (the user may have clicked away to copy something from Outlook),
+    // and so does setup.
+    if (route.name === "card" || route.name === "settings") go({ name: "search" });
     current?.onShown?.();
   });
+  // The data file was removed or damaged outside the app (see commands.rs).
+  await deps.listen("data-notice", (ev) =>
+    setBanner("notice", { key: noticeKey(typeof ev.payload === "string" ? ev.payload : "") }),
+  );
   await deps.listen("hotkey-error", (ev) =>
     setBanner("hotkey", { key: "banner.hotkey_event", text: typeof ev.payload === "string" ? ev.payload : "" }),
   );
