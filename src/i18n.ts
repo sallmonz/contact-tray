@@ -82,8 +82,8 @@ export const DICT: Record<string, Entry> = {
     en: "Your data folder or data file could not be read right now (permissions, a sync app using the file, or a drive that is not ready). Check that you can open the folder normally, then press “Try again”.",
   },
   "setup.reason_corrupt": {
-    th: "ทั้งไฟล์ข้อมูล (contacts.json) และไฟล์สำรอง (contacts.json.bak) ในโฟลเดอร์ข้อมูลของคุณเสียหาย อ่านไม่ได้ โปรแกรมไม่ได้แก้ไขไฟล์ใด ๆ ถ้ามีสำเนาอื่น (เช่น ประวัติเวอร์ชันของโปรแกรมซิงก์ หรือสำเนาที่คุณสำรองไว้) ให้นำกลับมาไว้ในโฟลเดอร์นั้นแล้วกด “ลองอีกครั้ง” ดูหัวข้อ “แก้ปัญหา” ในคู่มือ",
-    en: "Both the data file (contacts.json) and its backup (contacts.json.bak) in your data folder are damaged and cannot be read. Nothing was changed. If you have another copy (your sync app's version history or your own backup), put it back in that folder and press “Try again”. See “Troubleshooting” in the user guide.",
+    th: "ไฟล์ข้อมูล (contacts.json) ในโฟลเดอร์ข้อมูลของคุณเสียหาย อ่านไม่ได้ และไม่พบไฟล์สำรอง (contacts.json.bak) ที่ใช้ได้ โปรแกรมไม่ได้แก้ไขไฟล์ใด ๆ ถ้ามีสำเนาอื่น (เช่น ประวัติเวอร์ชันของโปรแกรมซิงก์ หรือสำเนาที่คุณสำรองไว้) ให้นำกลับมาไว้ในโฟลเดอร์นั้นแล้วกด “ลองอีกครั้ง” ดูหัวข้อ “แก้ปัญหา” ในคู่มือ",
+    en: "The data file (contacts.json) in your data folder is damaged and cannot be read, and no usable backup (contacts.json.bak) was found. Nothing was changed. If you have another copy (your sync app's version history or your own backup), put it back in that folder and press “Try again”. See “Troubleshooting” in the user guide.",
   },
   "setup.reason_unsupported_version": {
     th: "ไฟล์ข้อมูลถูกบันทึกโดย Contact Tray รุ่นใหม่กว่ารุ่นนี้ กรุณาอัปเดตโปรแกรมเป็นรุ่นล่าสุดแล้วเปิดใหม่ อย่ากู้คืนจากไฟล์สำรองและอย่าสร้างไฟล์ข้อมูลใหม่ เพราะจะทำให้ไม่เห็นข้อมูลล่าสุด",
