@@ -78,7 +78,9 @@ pub fn normalize_email(raw: &str) -> Option<String> {
             s = s[start + 1..end].trim();
         }
     }
-    if s.len() >= 7 && s[..7].eq_ignore_ascii_case("mailto:") {
+    if s.get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("mailto:"))
+    {
         s = s[7..].trim();
     }
     let s = s.to_lowercase();
@@ -209,6 +211,21 @@ mod tests {
         );
         assert_eq!(normalize_email("not an email"), None);
         assert_eq!(normalize_email(""), None);
+    }
+
+    #[test]
+    fn normalize_email_non_ascii_does_not_panic() {
+        assert_eq!(normalize_email("สมชาย"), None);
+        assert_eq!(
+            normalize_email("สมชาย ใจดี <Somchai@ACME.example>"),
+            Some("somchai@acme.example".into())
+        );
+        assert_eq!(
+            normalize_email("MAILTO:Foo@Bla.example"),
+            Some("foo@bla.example".into())
+        );
+        assert_eq!(normalize_email("é<"), None);
+        assert_eq!(normalize_email(">สม<"), None);
     }
 
     #[test]
