@@ -1,0 +1,32 @@
+# Direct dependencies the app may use. Checked by scripts/check-app-policy.py.
+#
+# Format: <ecosystem> <name>   (ecosystem = cargo | npm)
+#
+# Adding a line here is a SECURITY-RELEVANT change reviewed by the code owner
+# (.github/CODEOWNERS). Never add a crate/package that can reach the network
+# (HTTP clients, sockets, websockets, upload/download, updaters, "opener"/shell
+# helpers) without an explicit security decision: the app promises users that
+# it never sends their contacts anywhere.
+
+cargo chrono
+cargo contact-tray-core
+cargo serde
+cargo serde_json
+cargo tauri
+cargo tauri-build
+cargo tauri-plugin-autostart
+cargo tauri-plugin-clipboard-manager
+cargo tauri-plugin-dialog
+cargo tauri-plugin-global-shortcut
+cargo tempfile
+cargo unicode-normalization
+cargo uuid
+
+npm @tauri-apps/api
+npm @tauri-apps/cli
+npm @tauri-apps/plugin-clipboard-manager
+npm @tauri-apps/plugin-dialog
+npm jsdom
+npm typescript
+npm vite
+npm vitest

@@ -22,9 +22,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # No network/shell/fs/updater plugins or permissions, no remote IPC.
-      - name: Forbidden plugin and permission check
-        run: bash scripts/check-forbidden-plugins.sh
+      # Dependency allowlist, fixed CSP, no shell/http/fs/updater permissions,
+      # no remote IPC, no config overlays. Uses the runner's python3 (>= 3.11).
+      - name: App policy check
+        run: python3 scripts/check-app-policy.py
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
           toolchain: stable

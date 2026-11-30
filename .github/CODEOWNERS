@@ -8,6 +8,8 @@
 /src-tauri/tauri.conf.json @sallmonz
 /src-tauri/capabilities/  @sallmonz
 /scripts/                 @sallmonz
+/scripts/allowed-dependencies.txt @sallmonz
+/scripts/check-app-policy.py @sallmonz
 /Cargo.toml               @sallmonz
 /Cargo.lock               @sallmonz
 /core/Cargo.toml          @sallmonz

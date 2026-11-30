@@ -1,6 +1,6 @@
 # Release and repository security checklist (owner only)
 
-This page is for the repository owner (`sallmonz`). The code in this repository already does what code can do: minimal app permissions, no network/shell/file-system/updater plugins (checked in CI), dependency audit in CI, pinned actions, read-only release builds, a draft release gated by the `release` environment, and `SHA256SUMS.txt` attached to every release.
+This page is for the repository owner (`sallmonz`). The code in this repository already does what code can do: minimal app permissions, an allowlist of direct dependencies plus a fixed CSP (checked in CI, see Part D), dependency audit in CI, pinned actions, read-only release builds, a draft release gated by the `release` environment, and `SHA256SUMS.txt` attached to every release.
 
 **None of the GitHub settings below can be set from code.** Until you set them yourself, they are not in effect. GitHub renames menus from time to time; if a name below does not match exactly, look for the closest one, and the GitHub Docs search box usually finds it.
 
@@ -87,6 +87,8 @@ Check: the release workflow also refuses tags whose commit is not on `main` (job
 
 ### A5. Environment `release`
 
+**Do this BEFORE you push any `v*` tag.** If the `release` environment does not exist yet, GitHub creates it automatically, *without any protection*, the first time a workflow uses it; the `publish` job would then run without waiting for your approval.
+
 The `publish` job (the only job with write access, which creates the draft release) waits for your approval.
 
 1. **Settings** → **Environments** → **New environment** → name `release` → **Configure environment**.
@@ -128,7 +130,7 @@ Also, if available: **Settings** → **General** → **Releases** → **Enable r
 Do this for every version, before you click **Publish release**.
 
 1. **Prepare.** On `main` with green CI: set the same version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` (via a PR). The release job refuses installers whose file name does not contain the tag's version.
-2. **Tag** the merged commit on `main` and push only that tag:
+2. **Tag** the merged commit on `main` and push only that tag. First make sure the `release` environment exists and has you as required reviewer (A5): create and protect it BEFORE pushing any `v*` tag, otherwise GitHub creates it unprotected on first use and the publish job runs without approval.
    ```
    git switch main && git pull
    git tag vX.Y.Z
@@ -138,6 +140,7 @@ Do this for every version, before you click **Publish release**.
    - [ ] Event is `push`, branch/tag is `vX.Y.Z`, and the actor is you. If you did not push this tag, stop and go to Part C.
    - [ ] `preflight` and all three `build` jobs are green.
 4. **Approve.** `publish` waits for you: **Review deployments** → tick `release` → **Approve and deploy**. Only approve runs you started.
+   - [ ] The `publish` job showed **Waiting for review** before it ran. If it did not wait, stop: the environment is unprotected. Delete the draft it created, fix A5, then start again.
 5. **Check the draft.** **Releases** → the draft `Contact Tray vX.Y.Z`:
    - [ ] Exactly 4 files: `Contact-Tray_X.Y.Z_x64-setup.exe`, `Contact-Tray_X.Y.Z_aarch64.dmg`, `Contact-Tray_X.Y.Z_x64.dmg`, `SHA256SUMS.txt`. Nothing else, and no second draft for the same tag.
    - [ ] `SHA256SUMS.txt` on the draft matches the checksums printed in the `publish` job log (step "Check installers and write SHA256SUMS.txt").
@@ -181,7 +184,21 @@ If a release you did not intend is published, or a published release may contain
 | A release going public without you (drafts only; `publish` needs your approval, A5; you click Publish) | A collaborator with write access changing workflow files on a branch (only partly mitigated by A2/A3; keep collaborators to a minimum) |
 | Build steps (npm install scripts, cargo build scripts) abusing a write token: release builds only have read access and no caches | GitHub itself, or the Rust/Node toolchains, being compromised |
 | Corrupted or swapped downloads (`SHA256SUMS.txt`) | Someone who can change the Releases page changing both the files and `SHA256SUMS.txt` |
-| The app gaining network, shell, file-system or updater powers unnoticed (CI policy check, minimal capabilities) | A user downloading from somewhere other than the official Releases page |
+| A new dependency (for example an HTTP client such as `reqwest`, or a network/shell/opener Tauri plugin) slipping in unnoticed: CI fails unless the dependency is also added to `scripts/allowed-dependencies.txt` (owner-reviewed via CODEOWNERS). CI also fails on a changed CSP, shell/http/fs/updater or remote-URL permissions, and Tauri config overlays | Malicious code that uses only already-allowed dependencies or the Rust standard library (for example `std::net` to send `contacts.json` somewhere), or a malicious new *version* of an allowed crate. CI cannot see intent: read every Rust/TypeScript diff |
+| | A user downloading from somewhere other than the official Releases page |
+
+### About the CI policy check
+
+`scripts/check-app-policy.py` (CI job `audit`) fails when:
+
+- a direct dependency in `Cargo.toml`, `core/Cargo.toml`, `src-tauri/Cargo.toml` (all dependency tables, including dev/build and target-specific ones) or `package.json` is not listed in `scripts/allowed-dependencies.txt`, or a crate is pulled from git/another registry or via `[patch]`/`[replace]`;
+- the CSP in `src-tauri/tauri.conf.json` is not exactly the expected value written in the script;
+- a capability grants `shell:`, `http:`, `fs:` or `updater:` permissions or IPC for remote URLs;
+- a Tauri config overlay (`tauri.<platform>.conf.json`, `tauri.conf.json5`, `Tauri.toml`) or `src-tauri/permissions/` exists.
+
+Adding a dependency is done by editing the allowlist in the same pull request; because `scripts/` is in CODEOWNERS, that change needs your review. Treat any new crate or package that can use the network as a security decision.
+
+What it does **not** catch: indirect (transitive) dependencies, a malicious release of an allowed crate (only `cargo audit`/Dependabot for *known* issues, and lockfile review), and malicious code written with allowed crates or the standard library (e.g. `std::net::TcpStream`). Reviewing Rust and TypeScript diffs remains essential.
 
 ### Not done yet (known gaps)
 
