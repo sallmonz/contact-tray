@@ -1,0 +1,135 @@
+import { addContact, Contact, ContactInput, errCode, updateContact } from "../api";
+import type { Ctx, ViewHandle } from "../ctx";
+import { button, el } from "../dom";
+import { extractEmail } from "../email";
+import { errorKey } from "../errors";
+
+export function mountForm(
+  root: HTMLElement,
+  ctx: Ctx,
+  contact?: Contact,
+  prefill?: { name?: string; email?: string },
+): ViewHandle {
+  const text = (label: string, value: string, multiline = false) => {
+    const input = multiline ? el("textarea", { attrs: { rows: "2" } }) : el("input", { attrs: { type: "text" } });
+    input.value = value;
+    return { input, row: el("label", { cls: "field" }, el("span", { text: label }), input) };
+  };
+  const name = text(ctx.t("form.name"), contact?.name ?? prefill?.name ?? "");
+  const nickname = text(ctx.t("form.nickname"), contact?.nickname ?? "");
+  const company = text(ctx.t("form.company"), contact?.company ?? "");
+  const jobTitle = text(ctx.t("form.job_title"), contact?.title ?? "");
+  const notes = text(ctx.t("form.notes"), contact?.notes ?? "", true);
+
+  const emailInputs: HTMLInputElement[] = [];
+  const emailBox = el("div", { cls: "emails" });
+  const error = el("div", { cls: "error", attrs: { role: "alert" } });
+
+  const validate = (input: HTMLInputElement, msg: HTMLElement) => {
+    const v = input.value.trim();
+    const bad = v !== "" && extractEmail(v) === null;
+    input.classList.toggle("invalid", bad);
+    input.setAttribute("aria-invalid", String(bad));
+    msg.textContent = bad ? ctx.t("form.email_invalid") : "";
+    return bad;
+  };
+
+  const addEmailRow = (value: string) => {
+    const input = el("input", { attrs: { type: "text", inputmode: "email", "aria-label": ctx.t("form.email") } });
+    input.value = value;
+    const msg = el("span", { cls: "field-error" });
+    const row = el("div", { cls: "email-row" }, input);
+    const remove = button("×", () => {
+      emailInputs.splice(emailInputs.indexOf(input), 1);
+      row.remove();
+      if (emailInputs.length === 0) addEmailRow("");
+    });
+    remove.setAttribute("aria-label", ctx.t("form.email_remove"));
+    row.append(remove, msg);
+    input.addEventListener("input", () => validate(input, msg));
+    emailInputs.push(input);
+    emailBox.appendChild(row);
+    validate(input, msg);
+    return input;
+  };
+  for (const e of contact?.emails.length ? contact.emails : [prefill?.email ?? ""]) addEmailRow(e);
+
+  const emailSection = el(
+    "div",
+    { cls: "field" },
+    el("span", { text: ctx.t("form.email") }),
+    emailBox,
+    button(ctx.t("form.email_add"), () => addEmailRow("").focus(), "link"),
+  );
+
+  const save = el("button", { cls: "primary", text: ctx.t("form.save"), attrs: { type: "submit" } });
+  const cancel = () => (contact ? ctx.go({ name: "card", contact }) : ctx.go({ name: "search" }));
+  const form = el(
+    "form",
+    { cls: "form" },
+    el("h2", { text: ctx.t(contact ? "form.title_edit" : "form.title_new") }),
+    name.row,
+    nickname.row,
+    emailSection,
+    company.row,
+    jobTitle.row,
+    notes.row,
+    error,
+    el("div", { cls: "footer" }, button(ctx.t("form.cancel"), cancel), save),
+  );
+  root.append(form);
+
+  let busy = false;
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (busy) return;
+    error.textContent = "";
+    // The backend silently drops invalid emails, so block them here.
+    const bad = emailInputs.filter((i) => i.value.trim() !== "" && extractEmail(i.value) === null);
+    if (bad.length) {
+      error.textContent = ctx.t("form.email_blocked");
+      bad[0].focus();
+      return;
+    }
+    const input: ContactInput = {
+      name: name.input.value.trim(),
+      nickname: nickname.input.value.trim(),
+      emails: emailInputs.map((i) => i.value.trim()).filter((v) => v !== ""),
+      company: company.input.value.trim(),
+      title: jobTitle.input.value.trim(),
+      notes: notes.input.value.trim(),
+    };
+    busy = true;
+    try {
+      if (contact) {
+        const updated = await updateContact(contact.id, input);
+        ctx.ok();
+        ctx.go({ name: "card", contact: updated });
+      } else {
+        const out = await addContact(input);
+        ctx.ok();
+        ctx.go({
+          name: "card",
+          contact: out.contact,
+          noticeKey: out.kind === "existing" ? "card.exists" : undefined,
+        });
+      }
+    } catch (e) {
+      busy = false;
+      const code = errCode(e);
+      if (code === "data_dir_missing") ctx.fail(code);
+      else error.textContent = ctx.t(errorKey(code));
+    }
+  });
+
+  const onKey = (ev: KeyboardEvent) => {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      cancel();
+    }
+  };
+  document.addEventListener("keydown", onKey);
+  name.input.focus();
+
+  return { dispose: () => document.removeEventListener("keydown", onKey) };
+}

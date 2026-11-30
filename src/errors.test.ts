@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { ErrorDedupe, dirCheckKey, errorKey } from "./errors";
+
+describe("ErrorDedupe", () => {
+  it("reports a code once until a success resets it", () => {
+    const d = new ErrorDedupe();
+    expect(d.shouldShow("corrupt")).toBe(true);
+    expect(d.shouldShow("corrupt")).toBe(false);
+    expect(d.shouldShow("io_error")).toBe(true);
+    expect(d.shouldShow("io_error")).toBe(false);
+    d.success();
+    expect(d.shouldShow("io_error")).toBe(true);
+  });
+});
+
+describe("errorKey", () => {
+  it("maps known codes and falls back to unknown", () => {
+    expect(errorKey("corrupt")).toBe("err.corrupt");
+    expect(errorKey("io_error")).toBe("err.io_error");
+    expect(errorKey("something_else")).toBe("err.unknown");
+  });
+});
+
+describe("dirCheckKey", () => {
+  it("maps every DirCheck value", () => {
+    for (const v of ["ready", "missing", "not_a_directory", "not_writable", "no_data_file", "corrupt", "existing_found"] as const) {
+      expect(dirCheckKey(v)).toBe(`dir.${v}`);
+    }
+  });
+});
+
+import { DICT } from "./i18n";
+import { KNOWN_ERRORS } from "./errors";
+
+describe("dictionary coverage of dynamic keys", () => {
+  it("has a message for every known error code, unknown and every DirCheck", () => {
+    for (const c of KNOWN_ERRORS) expect(DICT[errorKey(c)], c).toBeDefined();
+    expect(DICT["err.unknown"]).toBeDefined();
+    for (const v of ["ready", "missing", "not_a_directory", "not_writable", "no_data_file", "corrupt", "existing_found"] as const) {
+      expect(DICT[dirCheckKey(v)], v).toBeDefined();
+    }
+  });
+});
