@@ -13,6 +13,8 @@ Get the installer from the [Releases page](https://github.com/sallmonz/contact-t
 
 The installers are not code-signed yet, so Windows and macOS will show a warning the first time. The user guide explains why and how to continue safely. Download only from the official Releases page above.
 
+Each release also has a `SHA256SUMS.txt` file so you can check your download (see "Verify your download" in the user guide). To report a security problem, see [SECURITY.md](SECURITY.md).
+
 ## User guide
 
 - [User guide (English)](docs/user-guide.md)
@@ -48,6 +50,7 @@ Repo layout:
 - `src/` - TypeScript user interface (views, translations in `src/i18n.ts`)
 - `docs/` - user guides (English and Thai) and the manual Windows test checklist
 - `.github/workflows/` - CI and the release workflow (builds draft releases from `v*` tags)
+- `docs/release-checklist.md` - owner-only GitHub settings and the per-release routine
 
 ## License
 
