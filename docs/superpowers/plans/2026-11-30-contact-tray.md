@@ -250,9 +250,9 @@
 
 - [ ] **Step 1: เขียน `README.md`**: แอปคืออะไร (1 ย่อหน้า) + ภาพหน้าจอ (ใส่ไว้หลังมีแอปจริง; ตอนนี้เว้น placeholder ที่ระบุชัด) + ลิงก์ Releases + ลิงก์คู่มือทั้งสองภาษา + License MIT
 - [ ] **Step 2: เขียนคู่มือ 2 ภาษา** เนื้อหาและลำดับหัวข้อ `##` ตรงกัน ตามสเปกหัวข้อ 9 ข้อ 1–8 (ติดตั้งพร้อมวิธีผ่านคำเตือน SmartScreen/Gatekeeper, First-run, ใช้งานประจำวัน, **ย้ายเครื่องใหม่**, สำรองข้อมูลและโฟลเดอร์ร่วม OneDrive/Dropbox, แก้ปัญหา, ความเป็นส่วนตัว, ข้อจำกัดที่ทราบรวมการที่ Mac ยังไม่ผ่านการทดสอบจริงโดยผู้เขียน) ใช้ข้อมูลตัวอย่างสมมติเท่านั้น
-- [ ] **Step 4: ตรวจ:** `test "$(grep -c '^## ' docs/user-guide.md)" = "$(grep -c '^## ' docs/user-guide.th.md)"` — คาดว่า exit 0; และ `grep -rniE '@(gmail|hotmail|outlook)\.' README.md docs/` ไม่พบอีเมลจริงโผล่
-- [ ] **Step 5: ตรวจกับแอป:** อ่านทุกชื่อปุ่ม/hotkey/ชื่อไฟล์ในคู่มือเทียบ `src/i18n.ts` และ `AppConfig` ให้ตรงกันทุกจุด
-- [ ] **Step 6: Commit** `docs: README and bilingual user guide`
+- [ ] **Step 3: ตรวจ:** `test "$(grep -c '^## ' docs/user-guide.md)" = "$(grep -c '^## ' docs/user-guide.th.md)"` — คาดว่า exit 0; และ `grep -rniE '@(gmail|hotmail|outlook)\.' README.md docs/` ไม่พบอีเมลจริงโผล่
+- [ ] **Step 4: ตรวจกับแอป:** อ่านทุกชื่อปุ่ม/hotkey/ชื่อไฟล์ในคู่มือเทียบ `src/i18n.ts` และ `AppConfig` ให้ตรงกันทุกจุด
+- [ ] **Step 5: Commit** `docs: README and bilingual user guide`
 
 ### Task 11: ป้องกัน repo และ release (ทำท้ายสุด ก่อนปล่อยครั้งแรก)
 
