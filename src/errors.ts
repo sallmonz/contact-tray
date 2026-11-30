@@ -38,3 +38,10 @@ export function errorKey(code: string): string {
 export function dirCheckKey(check: DirCheck): string {
   return `dir.${check}`;
 }
+
+/** Startup notices the backend can put in `get_app_state().notice`. */
+export const NOTICE_CODES = ["recovered_from_backup", "hotkey_unavailable"] as const;
+
+export function noticeKey(code: string): string {
+  return (NOTICE_CODES as readonly string[]).includes(code) ? `notice.${code}` : "err.unknown";
+}

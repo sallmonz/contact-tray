@@ -30,7 +30,7 @@ describe("dirCheckKey", () => {
 });
 
 import { DICT } from "./i18n";
-import { KNOWN_ERRORS } from "./errors";
+import { KNOWN_ERRORS, NOTICE_CODES, noticeKey } from "./errors";
 
 describe("dictionary coverage of dynamic keys", () => {
   it("has a message for every known error code, unknown and every DirCheck", () => {
@@ -39,5 +39,16 @@ describe("dictionary coverage of dynamic keys", () => {
     for (const v of ["ready", "missing", "not_a_directory", "not_writable", "no_data_file", "corrupt", "existing_found"] as const) {
       expect(DICT[dirCheckKey(v)], v).toBeDefined();
     }
+  });
+});
+
+describe("startup notices", () => {
+  it("every notice code has both translations; unknown codes fall back", () => {
+    for (const c of NOTICE_CODES) {
+      expect(noticeKey(c)).toBe(`notice.${c}`);
+      expect(DICT[`notice.${c}`]?.th, c).toBeTruthy();
+      expect(DICT[`notice.${c}`]?.en, c).toBeTruthy();
+    }
+    expect(noticeKey("new_code")).toBe("err.unknown");
   });
 });
