@@ -115,3 +115,197 @@ Expected: graceful recovery, no crash.
 4. Enable again, sign out and in: the app starts in the tray with no window.
 
 Expected: the OS entry matches the setting; saving shows no error.
+
+## 11. Unwritable folder at first run
+(เลือกโฟลเดอร์ที่เขียนไม่ได้ตอนเปิดครั้งแรก แล้วเห็นข้อความอธิบาย)
+1. Start with a clean config. On the first-run screen keep "Create new".
+2. Click the choose-folder button and pick a folder you cannot write to (for
+   example `C:\Windows\System32`, or a folder whose Security tab denies you
+   Write).
+3. Read the message under the path.
+
+Expected: "Cannot write to this folder. Choose another one or check its
+permissions." No file is created there; you can pick another folder.
+
+## 12. Damaged `contacts.json` is recovered from `.bak`
+(contacts.json เสียหาย แอปกู้จาก .bak และแสดงข้อความแจ้ง)
+1. With the app set up, add contacts "Somchai Test" and then "Malee Test"
+   (two saves, so `contacts.json.bak` exists).
+2. Quit from the tray menu. Open `contacts.json` in Notepad, delete the last
+   few characters, save.
+3. Start the app and open the window.
+
+Expected: a banner "The data file was damaged; it was restored from the
+latest backup." The list shows the backup's contacts ("Somchai Test"; the
+last change may be missing). After the next added contact, `contacts.json` is
+valid again (open it in Notepad).
+
+## 13. "Create new" on a folder that already has data
+(เลือก "สร้างใหม่" ในโฟลเดอร์ที่มีข้อมูลอยู่แล้ว แอปถามก่อน ไม่เขียนทับ)
+1. Clean config. Choose "Create new" and pick a folder that already contains
+   a `contacts.json` from an earlier test.
+2. Read the question; first click Cancel, then repeat and click "Use it".
+
+Expected: "A data file already exists here — use it?" with Use it / Cancel.
+Cancel changes nothing (file date unchanged). Use it opens the existing
+contacts; nothing was overwritten.
+
+## 14. Add, edit, delete and duplicate email
+(เพิ่ม แก้ไข ลบ และอีเมลซ้ำ ในหน้าต่างจริง)
+1. Click "Add contact", enter name "Somchai Test", nickname "Chai", email
+   `somchai@example.com`, company "Acme Test", Save. The card opens.
+2. Click Edit, change the job title to "Sales", add a second email
+   `chai@example.com`, Save. The card shows both emails.
+3. Add another contact with email `SOMCHAI@example.com`.
+4. Edit "Malee Test" (create it first) and give it the email
+   `chai@example.com`.
+5. Open "Somchai Test", click Delete, then Cancel; then Delete, Yes, delete.
+
+Expected: step 3 opens the existing "Somchai Test" card with "This contact
+already exists" (no new contact). Step 4 shows "That email already belongs to
+another contact." and saves nothing. Step 5: Cancel keeps it, Yes removes it
+from search.
+
+## 15. Paste `Name <address>` from real Outlook
+(copy อีเมลจาก Outlook จริง ทั้งแบบเติมอัตโนมัติและกด Ctrl+V เอง)
+1. Add a contact with email `somchai@example.com`.
+2. In Outlook, right-click a recipient whose address is `somchai@example.com`
+   (or type `Somchai Test <somchai@example.com>` in a draft and copy it) and
+   choose Copy.
+3. Prefill: press the hotkey. The box shows `somchai@example.com` and the
+   contact is listed.
+4. Manual paste: turn clipboard prefill off in Settings, open the window,
+   press Ctrl+V in the search box.
+
+Expected: in both cases the search box finds "Somchai Test" (the manual paste
+shows the full `Name <address>` text, and the contact is still listed). Also
+try a copied `mailto:somchai@example.com` link: same result.
+
+## 16. Unknown email + Enter creates a prefilled add form
+(วางอีเมลที่ยังไม่มีแล้วกด Enter จะเปิดฟอร์มเพิ่มพร้อมอีเมล)
+1. Copy `New Person <new.person@example.com>` (an address not in the list).
+2. Open the window (or paste it with Ctrl+V) and press Enter at once.
+3. Repeat with plain text "Pinto Test" and Enter.
+
+Expected: step 2 opens "New contact" with the email field
+`new.person@example.com`. Step 3 opens it with the name "Pinto Test". Enter on
+an empty box with no contacts does nothing.
+
+## 17. Language switch
+(สลับภาษาไทย/อังกฤษในหน้าตั้งค่า)
+1. Settings, Language: ไทย, Save.
+2. Check the settings screen, then the search screen, a card and the form.
+3. Switch to English, Save; then to System, Save.
+
+Expected: every screen switches language immediately after Save, with no
+untranslated keys (text like `search.add`). System follows the Windows display
+language.
+
+## 18. Thai-named data folder path
+(โฟลเดอร์ข้อมูลที่มีชื่อภาษาไทย)
+1. Create `Documents\ข้อมูลรายชื่อ` in Explorer.
+2. Clean config, "Create new", pick that folder. Add "สมชาย ทดสอบ".
+3. Quit and start again; open Settings.
+
+Expected: the folder is accepted, contacts survive the restart, and Settings
+shows the Thai folder name correctly.
+
+## 19. Data folder inside OneDrive
+(โฟลเดอร์ข้อมูลอยู่ใน OneDrive)
+1. Choose (or "Change data folder…" to) a folder inside your OneDrive folder.
+2. Add a contact, wait for OneDrive's green tick on `contacts.json`.
+3. Edit the contact again a few times quickly.
+
+Expected: saves never fail with an error, the file syncs, and no
+`contacts.json.tmp` file is left behind after OneDrive settles.
+
+## 20. Launching the app twice
+(เปิดแอปซ้ำ จะแสดงหน้าต่างของตัวที่ทำงานอยู่ ไม่มีไอคอน tray ที่สอง)
+1. With the app running and its window hidden, start Contact Tray again from
+   the Start menu.
+2. Hide the window, start it again from the installed shortcut.
+3. Check the tray and Task Manager.
+
+Expected: each second launch just shows the existing window. There is only
+one tray icon, one `Contact Tray` process, and no hotkey warning.
+
+## 21. Tray Settings during first run
+(กด Settings จาก tray ระหว่างหน้าเปิดครั้งแรก ยังอยู่หน้าเลือกโฟลเดอร์)
+1. Clean config: the first-run screen is shown.
+2. Right-click the tray icon, choose Settings.
+
+Expected: the first-run screen stays (Settings needs a data folder first);
+no error, no blank window.
+
+## 22. Esc then hotkey quickly
+(กด Esc แล้วกด hotkey ทันที หน้าต่างไม่ค้างหายไป)
+1. Open the window with the hotkey, press Esc, and immediately (within about
+   a quarter of a second) press the hotkey again.
+2. Press the hotkey once more.
+
+Expected: the first quick press may be ignored (a 300 ms guard stops a tray
+click from re-opening a window that just lost focus); the next press always
+opens the window. The window never flickers open and closed.
+
+## 23. Click away while typing in the form keeps the typed values
+(คลิกไปที่อื่นระหว่างกรอกฟอร์ม ข้อความที่พิมพ์ยังอยู่)
+1. Click "Add contact", type name "Somchai Test" and part of a company name.
+2. Click on Outlook (the window hides), copy something, press the hotkey.
+3. Repeat from the Edit form of an existing contact.
+
+Expected: the form comes back with everything you typed, the cursor in the
+field you were in. (A card or Settings screen returns to search instead.)
+
+## 24. Data file deleted while the app runs
+(ลบไฟล์ข้อมูลตอนแอปเปิดอยู่ แอปแจ้งเตือน และสร้างไฟล์ใหม่พร้อมรายชื่อครบ)
+1. With three contacts saved, delete `contacts.json` (and also
+   `contacts.json.bak` in a second run) in Explorer while the app runs.
+2. Open the window and type in the search box.
+3. Add a fourth contact. Open `contacts.json` in Notepad.
+
+Expected: after step 2 a banner says the data file was removed outside the
+app and the three contacts are still listed. After step 3 the file exists
+again with all four contacts (not only the new one, and not the older
+backup).
+
+## 25. Unavailable data folder at startup
+(โฟลเดอร์ข้อมูลอยู่ใน USB ที่ถอดออก ตอนเปิดแอปเห็นหน้าอธิบายพร้อมปุ่มลองอีกครั้ง)
+1. Set the data folder to a folder on a USB drive, add a contact, quit.
+2. Unplug the drive, start the app.
+3. Read the screen; plug the drive back in; click "Try again".
+
+Expected: the window opens on "Choose where to keep your data" with an
+explanation that the folder cannot be found right now, the old folder path,
+a warning not to choose "Create new", and a "Try again" button. After plugging
+the drive in, Try again opens the search with the contact.
+
+## 26. A folder inside the install folder is refused
+(เลือกโฟลเดอร์ในที่ติดตั้งโปรแกรม แอปไม่ยอมรับ)
+1. Clean config. Choose "Create new" and pick the install folder (default per
+   user: `%LOCALAPPDATA%\Contact Tray`) or a new subfolder of it.
+2. Also try `%APPDATA%\io.github.sallmonz.contact-tray`.
+3. In Settings, "Change data folder…" to the install folder.
+
+Expected: "This folder belongs to the app itself …" each time; no data file
+is created there and the data folder setting does not change.
+
+## 27. The picker opens at the suggested Documents folder
+(หน้าต่างเลือกโฟลเดอร์เปิดที่ Documents\Contact Tray ที่แนะนำ)
+1. Clean config. The first-run screen shows "Suggested folder:
+   C:\Users\you\Documents\Contact Tray".
+2. Click the choose-folder button.
+3. Repeat from Settings, "Change data folder…".
+
+Expected: the dialog opens in Documents with "Contact Tray" proposed (or
+inside it if it exists). Creating it with the dialog's New folder button and
+selecting it works. Nothing was created before you chose it.
+
+## 28. Data file from a newer app version
+(ไฟล์ข้อมูลจากโปรแกรมรุ่นใหม่กว่า แอปบอกให้อัปเดต ไม่ใช่ให้กู้จาก .bak)
+1. Quit the app. In `contacts.json` change `"schema_version": 1` to
+   `"schema_version": 2`, save.
+2. Start the app.
+
+Expected: the setup screen says the file was saved by a newer version and to
+update the app; it does not suggest restoring a backup. The file is not
+modified. (Change it back to 1 and click "Try again" to continue.)

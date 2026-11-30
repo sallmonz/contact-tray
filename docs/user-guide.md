@@ -48,7 +48,7 @@ The first time you start the app (and on any new computer) it shows **Choose whe
 Steps:
 
 1. Select one of the two options.
-2. Click **Choose folder…** and pick a folder in the window that opens. The app checks it straight away.
+2. Click **Choose folder…** and pick a folder in the window that opens. The app checks it straight away. The window starts at the suggested folder, `Contact Tray` inside your Documents folder, which the screen also shows as **Suggested folder:**. If it does not exist yet, create it with the window's New folder button, or pick any other folder.
 3. If the check passes, the app opens the search window.
 
 What the messages mean:
@@ -60,8 +60,11 @@ What the messages mean:
 - **No data file in this folder. Pick the folder you copied, or choose “Create new”.** You chose the existing-folder option, but this folder has no contact data. Pick the folder you actually copied, or switch to **Create new in the folder I choose**.
 - **A data file already exists here — use it?** You chose to create a new list, but the folder already has contact data. The app will not overwrite it. Click **Use it** to keep working with that data, or **Cancel** and pick a different folder.
 - **The data file in this folder is damaged and cannot be read.** The folder's data cannot be opened and no usable backup was found. Pick another folder, or restore a copy of the folder from your own backup.
+- **The data file in this folder was saved by a newer version of Contact Tray. Update this app first; do not restore a backup.** Install the latest version, then pick the folder again. Restoring `contacts.json.bak` would throw away the newer data.
+- **The data file in this folder could not be read (permissions, a sync app, or a drive that is not ready).** Check that you can open the folder normally (for example that OneDrive has finished starting or the USB drive is plugged in) and try again.
+- **This folder belongs to the app itself (its install or settings folder); updating or uninstalling the app could delete it.** Pick a folder of your own, for example in Documents.
 
-**Warning: never choose the folder where the program is installed** (for example `C:\Program Files`, or Applications on a Mac). Windows may not let the app write there, and the data could be lost when the app is updated or uninstalled. A folder in Documents works well.
+**Warning: never choose the folder where the program is installed** (for example `C:\Program Files`, or Applications on a Mac). Windows may not let the app write there, and the data could be lost when the app is updated or uninstalled. A folder in Documents works well. The app refuses its install folder and its own settings folders with the message above.
 
 ## 3. Daily use
 
@@ -70,8 +73,9 @@ What the messages mean:
 - Press the shortcut `Ctrl+Shift+Space` (on a Mac: `Cmd+Shift+Space`). Press it again to close the window. You can change the shortcut in Settings.
 - Or click the Contact Tray icon: in the Windows system tray (you may need the `^` arrow to see hidden icons) or in the macOS menu bar. Right-click the icon for a small menu with Open, Settings and Quit (these three menu words are always shown in English).
 - The app keeps running in the background after you close the window. To stop it completely, right-click the icon and choose Quit.
+- Starting Contact Tray again (for example from the Start menu) while it is already running does not start a second copy: it just shows the window.
 
-The window closes when you click on another window. On the search screen, Esc also closes the window. On the other screens (a contact, the add/edit form, Settings) Esc goes back one step instead and does not save anything.
+The window closes when you click on another window. On the search screen, Esc also closes the window. On the other screens (a contact, the add/edit form, Settings) Esc goes back one step instead and does not save anything. If you click away while filling in the add/edit form, what you typed is kept: open the window again and carry on (handy for copying a company name or a second email from Outlook).
 
 ### Search
 
@@ -88,13 +92,15 @@ By default the app fills the search box from your clipboard. So:
 
 1. In Outlook, copy an email address (for example, right-click an address and choose Copy, or copy `Somchai Jaidee <somchai@acme.example>`).
 2. Open Contact Tray with the shortcut or the icon.
-3. The email address is already in the search box and the matching person is shown. If nobody matches, click **Add contact**: the address is already filled in.
+3. The email address is already in the search box and the matching person is shown. If nobody matches, press Enter (or click **Add contact**): the address is already filled in.
+
+You can also paste by hand: press Ctrl+V (Cmd+V on a Mac) in the search box. If you paste `Somchai Jaidee <somchai@acme.example>` or a `mailto:` link, the app searches for the address alone.
 
 Only text that looks like an email address is pasted; anything else on the clipboard is ignored. If you do not like this, turn it off in Settings (section 6).
 
 ### Add a contact
 
-1. Click **Add contact** at the bottom of the search window. (If you typed an email address in the search box, it is filled in the form; any other text you typed becomes the name.)
+1. Click **Add contact** at the bottom of the search window, or press Enter in the search box when nothing was found. (If you typed an email address in the search box, it is filled in the form; any other text you typed becomes the name.)
 2. Fill in **Name**, **Nickname**, **Email**, **Company**, **Job title** and **Notes**. You need at least a name, a nickname or an email.
 3. To add more than one email for the same person, click **+ Add email**. The **×** button next to an email removes it.
 4. Click **Save**. (**Cancel** or Esc goes back without saving.)
@@ -145,6 +151,7 @@ You can choose a folder inside OneDrive or Dropbox as your data folder, which is
 - **Warning: do not have the app open on two computers at the same time with a shared folder.** If both change the contacts, the last save wins and the other computer's changes can be lost.
 - Let the sync finish before you open the app on another computer.
 - The app notices when the data file was changed from outside and reloads it the next time you search or make a change.
+- If the data file disappears or is replaced by a damaged copy while the app is open (for example by a sync app), the app keeps your contacts, shows a message, and saves them again with your next change (see section 7).
 
 ## 6. Settings
 
@@ -174,13 +181,20 @@ On Windows the icon may be hidden. Click the small `^` arrow near the clock to s
 
 The main file could not be read, so the app loaded `contacts.json.bak`. Changes made after that backup was taken may be missing. Check your contacts. Your next saved change makes the restored data the main file. If you have your own backup copy, compare it.
 
+### "The data file was removed outside the app"
+
+The full message is **The data file was removed outside the app. Your contacts are still here in the app; they will be saved to the file again on your next change.** Something (often a sync app, or tidying up the folder) deleted `contacts.json` while the app was open. Nothing is lost: add or edit any contact and the file is written again with all your contacts. If you see **The data file was replaced by a damaged copy outside the app**, it is the same: your next change saves your contacts over the damaged file.
+
 ### "The data folder could not be found"
 
-The app shows **The data folder could not be found (it may have been moved or deleted). Please choose a folder again.** This happens, for example, if the folder is on a USB drive that is unplugged, in a OneDrive folder that is not available, or was renamed or deleted. Reconnect the drive or wait for the sync, then choose the folder again on that screen (use **Use an existing folder I copied** if your data is still there).
+The app shows **The data folder could not be found (it may have been moved or deleted). Please choose a folder again.** This happens, for example, if the folder is on a USB drive that is unplugged, in a OneDrive folder that is not available, or was renamed or deleted.
+
+When this happens at startup (for example the app starts at login before OneDrive or the USB drive is ready), the **Choose where to keep your data** screen explains why the folder cannot be used, shows **Your data folder:** and has a **Try again** button. **Do not choose “Create new” if your folder is only temporarily unavailable**: you would end up with two separate lists. Reconnect the drive or wait for the sync, then click **Try again**. Only if the folder is really gone, pick it again with **Use an existing folder I copied** (for example a copy from your own backup).
 
 ### Other messages
 
-- **The data file comes from a newer version of this app. Please update.** Download the latest version from Releases.
+- **The data file comes from a newer version of this app. Please update.** (at startup: **The data file was saved by a newer version of Contact Tray.**) Download the latest version from Releases. Do not restore `contacts.json.bak` and do not create a new data file: that would hide the newer data.
+- **Your data folder or data file could not be read right now** (at startup). Check that you can open the folder normally, then click **Try again**.
 - **Could not read or write the file. If you just finished setup, add one contact first and try again.** Check that the folder is still available and writable.
 
 ### Where the app keeps its own settings

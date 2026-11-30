@@ -1,6 +1,6 @@
 # Contact Tray
 
-Contact Tray is a small address book that lives in your Windows system tray (or macOS menu bar). Press a keyboard shortcut, type a name, nickname, company or part of an email address, and see right away who that person is. If you copied an email address (for example from Outlook), it is filled into the search box for you, so you can add a new person in a few seconds. Your contacts are kept in a plain file in a folder you choose, so you can back it up or copy it to another computer.
+Contact Tray is a small address book that lives in your Windows system tray (or macOS menu bar). Press a keyboard shortcut, type a name, nickname, company or part of an email address, and see right away who that person is. If you copied an email address (for example from Outlook), it is filled into the search box for you, so you can add a new person in a few seconds. Your contacts are kept in a plain file in a folder you choose, so you can back it up or copy it to another computer. A synced folder (OneDrive, Dropbox) works, but do not use the app on two computers at the same time: the last save wins, and changes from the other computer can be lost (see "Backup and sharing a folder" in the user guide).
 
 <!-- screenshot: search window — add after first Windows build -->
 
