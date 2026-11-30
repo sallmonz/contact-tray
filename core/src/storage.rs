@@ -104,9 +104,15 @@ pub fn save(dir: &Path, book: &Book) -> Result<(), StorageError> {
     let json = serde_json::to_vec_pretty(book).map_err(|_| StorageError::Corrupt)?;
     let main = dir.join(DATA_FILE);
     let tmp = dir.join(TMP_FILE);
+    // Read the current main file first: refuse to overwrite a newer-format
+    // file before touching anything on disk.
+    let current = fs::read(&main).ok();
+    if let Some(Err(StorageError::UnsupportedVersion(v))) = current.as_deref().map(parse) {
+        return Err(StorageError::UnsupportedVersion(v));
+    }
     let result = (|| -> Result<(), StorageError> {
         write_synced(&tmp, &json)?;
-        if let Ok(current) = fs::read(&main) {
+        if let Some(current) = current {
             if parse(&current).is_ok() {
                 let bak_tmp = dir.join(BACKUP_TMP_FILE);
                 let copied = write_synced(&bak_tmp, &current)
@@ -275,5 +281,22 @@ mod tests {
             load(dir.path()).unwrap(),
             LoadOutcome::RecoveredFromBackup(_)
         ));
+    }
+
+    #[test]
+    fn save_refuses_to_overwrite_newer_schema_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, b) = (dir.path().join(DATA_FILE), dir.path().join(BACKUP_FILE));
+        let newer = br#"{"schema_version": 99, "contacts": [], "future": true}"#;
+        fs::write(&m, newer).unwrap();
+        fs::write(&b, b"old-backup").unwrap();
+        let r = save(dir.path(), &book_with("ก", ""));
+        assert!(matches!(r, Err(StorageError::UnsupportedVersion(99))));
+        assert_eq!(fs::read(&m).unwrap(), newer);
+        assert_eq!(fs::read(&b).unwrap(), b"old-backup");
+        for e in fs::read_dir(dir.path()).unwrap() {
+            let n = e.unwrap().file_name().to_string_lossy().into_owned();
+            assert!(!n.ends_with(".tmp"), "leftover {n}");
+        }
     }
 }
