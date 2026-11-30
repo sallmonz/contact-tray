@@ -1,0 +1,17 @@
+# Every change needs review from the owner. Together with a ruleset that
+# requires code-owner review on main, this stops unreviewed changes to the
+# app, its permissions, dependencies and the release pipeline.
+*                         @sallmonz
+
+/.github/                 @sallmonz
+/src-tauri/               @sallmonz
+/src-tauri/tauri.conf.json @sallmonz
+/src-tauri/capabilities/  @sallmonz
+/scripts/                 @sallmonz
+/Cargo.toml               @sallmonz
+/Cargo.lock               @sallmonz
+/core/Cargo.toml          @sallmonz
+/package.json             @sallmonz
+/package-lock.json        @sallmonz
+/docs/release-checklist.md @sallmonz
+/SECURITY.md              @sallmonz
