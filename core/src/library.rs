@@ -10,7 +10,26 @@ use std::time::SystemTime;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Notice {
+    /// The main file was unreadable; the backup was loaded instead.
     RecoveredFromBackup,
+    /// The data file disappeared while the app was running (sync client,
+    /// manual tidy-up). Memory is kept; the next change writes it again.
+    DataFileMissing,
+    /// The data file was replaced by a damaged one while the app was running
+    /// and a valid backup exists. Memory (newer than the backup) is kept; the
+    /// next change writes it over the damaged file.
+    DataFileDamaged,
+}
+
+impl Notice {
+    /// Short stable code for the UI layer.
+    pub fn code(self) -> &'static str {
+        match self {
+            Notice::RecoveredFromBackup => "recovered_from_backup",
+            Notice::DataFileMissing => "data_file_missing",
+            Notice::DataFileDamaged => "data_file_damaged",
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -74,6 +93,8 @@ pub struct Library {
     dir: PathBuf,
     book: Book,
     last_fp: Fingerprint,
+    /// Set by `refresh_if_changed` (once per occurrence); see `take_notice`.
+    pending: Option<Notice>,
 }
 
 /// Load the book from `dir`; maps storage failures to library errors.
@@ -98,6 +119,7 @@ impl Library {
                 dir,
                 book,
                 last_fp: fp,
+                pending: None,
             },
             notice,
         ))
@@ -105,6 +127,12 @@ impl Library {
 
     /// Reload from disk if the data file changed since we last saw it. On
     /// any error the in-memory book is left as it was.
+    ///
+    /// Memory is never replaced by something older: if a data file we had
+    /// seen disappears, or is replaced by a damaged one while a valid backup
+    /// exists, memory is kept (it is at least as new as the backup) and the
+    /// next change writes it back. Such events are recorded once per
+    /// occurrence for `take_notice`.
     pub fn refresh_if_changed(&mut self) -> Result<(), LibraryError> {
         if !self.dir.is_dir() {
             return Err(LibraryError::DataDirMissing);
@@ -113,10 +141,28 @@ impl Library {
         if fp == self.last_fp {
             return Ok(());
         }
-        let (book, _) = load_book(&self.dir)?;
-        self.book = book;
+        let seen_a_file = self.last_fp.is_some();
+        if fp.is_none() && seen_a_file {
+            self.last_fp = None;
+            self.pending = Some(Notice::DataFileMissing);
+            return Ok(());
+        }
+        let (book, notice) = load_book(&self.dir)?;
         self.last_fp = fp;
+        if notice == Some(Notice::RecoveredFromBackup) && seen_a_file {
+            self.pending = Some(Notice::DataFileDamaged);
+            return Ok(());
+        }
+        self.book = book;
+        if notice.is_some() {
+            self.pending = notice;
+        }
         Ok(())
+    }
+
+    /// The notice recorded by the last refresh that produced one, if not yet taken.
+    pub fn take_notice(&mut self) -> Option<Notice> {
+        self.pending.take()
     }
 
     pub fn search(&self, query: &str, limit: usize) -> Vec<Contact> {
@@ -317,6 +363,106 @@ mod tests {
         assert_eq!(fs::read(&m).unwrap(), b"x");
     }
 
+    fn seed_two(dir: &std::path::Path) -> Library {
+        let (mut lib, _) = open(dir);
+        lib.add(input("A", "a@x.test")).unwrap();
+        // Second save: main has A+B, the backup has A only.
+        lib.add(input("B", "b@x.test")).unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), None);
+        lib
+    }
+
+    fn file_names(dir: &std::path::Path) -> Vec<String> {
+        let (lib, _) = open(dir);
+        let mut n = names(&lib);
+        n.sort();
+        n
+    }
+
+    #[test]
+    fn both_files_removed_keeps_memory_and_next_add_rewrites_everything() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        fs::remove_file(dir.path().join(DATA_FILE)).unwrap();
+        fs::remove_file(dir.path().join(BACKUP_FILE)).unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileMissing));
+        // Reported once per occurrence.
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), None);
+        let mut n = names(&lib);
+        n.sort();
+        assert_eq!(n, vec!["A", "B"]);
+        lib.add(input("C", "c@x.test")).unwrap();
+        assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn main_removed_with_backup_left_keeps_memory_not_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        fs::remove_file(dir.path().join(DATA_FILE)).unwrap();
+        assert!(dir.path().join(BACKUP_FILE).exists());
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileMissing));
+        let mut n = names(&lib);
+        n.sort();
+        assert_eq!(n, vec!["A", "B"], "memory must not revert to the backup");
+        lib.add(input("C", "c@x.test")).unwrap();
+        assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn main_removed_notice_survives_a_mutation_that_triggers_the_refresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        fs::remove_file(dir.path().join(DATA_FILE)).unwrap();
+        lib.add(input("C", "c@x.test")).unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileMissing));
+        assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn main_removed_after_fresh_open_is_not_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut lib, _) = open(dir.path());
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), None);
+    }
+
+    #[test]
+    fn refresh_with_corrupt_main_and_valid_backup_keeps_memory_and_notifies() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        fs::write(dir.path().join(DATA_FILE), b"{ broken by a sync client").unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamaged));
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), None);
+        let mut n = names(&lib);
+        n.sort();
+        // Memory (A+B) is newer than the backup (A only): keep it.
+        assert_eq!(n, vec!["A", "B"]);
+        lib.add(input("C", "c@x.test")).unwrap();
+        assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn refresh_recovering_from_backup_before_any_main_was_seen_uses_backup_and_notifies() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut lib, _) = open(dir.path());
+        // A sync client delivers a backup and a broken main file.
+        let other = tempfile::tempdir().unwrap();
+        let (mut writer, _) = open(other.path());
+        writer.add(input("Synced", "synced@x.test")).unwrap();
+        fs::copy(other.path().join(DATA_FILE), dir.path().join(BACKUP_FILE)).unwrap();
+        fs::write(dir.path().join(DATA_FILE), b"{ half written").unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::RecoveredFromBackup));
+        assert_eq!(names(&lib), vec!["Synced"]);
+    }
+
     #[test]
     fn failed_save_rolls_back_memory() {
         let dir = tempfile::tempdir().unwrap();
@@ -372,7 +518,13 @@ mod tests {
             assert_eq!(e.code(), code, "{e}");
             assert!(!e.to_string().is_empty());
         }
-        let v = serde_json::to_value(Notice::RecoveredFromBackup).unwrap();
-        assert_eq!(v, "recovered_from_backup");
+        for n in [
+            Notice::RecoveredFromBackup,
+            Notice::DataFileMissing,
+            Notice::DataFileDamaged,
+        ] {
+            assert_eq!(serde_json::to_value(n).unwrap(), n.code());
+        }
+        assert_eq!(Notice::DataFileMissing.code(), "data_file_missing");
     }
 }
