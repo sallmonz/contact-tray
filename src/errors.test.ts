@@ -72,6 +72,8 @@ describe("setup reasons", () => {
   it("the new data notices and inside_app_folder error are known", () => {
     expect(NOTICE_CODES).toContain("data_file_missing");
     expect(NOTICE_CODES).toContain("data_file_damaged");
+    expect(NOTICE_CODES).toContain("data_file_restored");
+    expect(noticeKey("data_file_restored")).toBe("notice.data_file_restored");
     expect(errorKey("inside_app_folder")).toBe("err.inside_app_folder");
   });
 });

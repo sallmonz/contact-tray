@@ -94,7 +94,8 @@ export function mountSearch(root: HTMLElement, ctx: Ctx): ViewHandle {
       ev.preventDefault();
       selected = moveIndex(selected, results.length, ev.key);
       render();
-    } else if (ev.key === "Enter" && ev.target === input) {
+    } else if (ev.key === "Enter" && ev.target === input && !ev.isComposing) {
+      // While composing, Enter confirms an IME candidate (Thai/Japanese input): leave it alone.
       ev.preventDefault();
       void onEnter();
     }

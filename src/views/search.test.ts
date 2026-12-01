@@ -166,6 +166,17 @@ describe("search view", () => {
     await vi.waitFor(() => expect(ctx.go).toHaveBeenCalledWith({ name: "card", contact: malee }));
   });
 
+  it("Enter that confirms an IME candidate (Thai/Japanese input) is left alone", async () => {
+    type(root, "som");
+    await vi.waitFor(() => expect(root.querySelectorAll(".row").length).toBe(2));
+    const input = root.querySelector("input") as HTMLInputElement;
+    const ev = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true });
+    input.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ctx.go).not.toHaveBeenCalled();
+  });
+
   it("stops handling keys after dispose", () => {
     handle.dispose();
     invoke.mockClear();

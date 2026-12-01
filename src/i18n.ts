@@ -20,6 +20,10 @@ export const DICT: Record<string, Entry> = {
     th: "ไฟล์ข้อมูลถูกลบจากภายนอกโปรแกรม รายชื่อของคุณยังอยู่ในโปรแกรมครบ และจะถูกบันทึกลงไฟล์อีกครั้งเมื่อคุณเพิ่มหรือแก้ไขรายชื่อครั้งถัดไป (เพิ่มหรือแก้ไขอะไรสักอย่างตอนนี้เพื่อบันทึกทันที)",
     en: "The data file was removed outside the app. Your contacts are still here in the app; they will be saved to the file again on your next change (add or edit something now to save them right away).",
   },
+  "notice.data_file_restored": {
+    th: "ไฟล์ข้อมูลถูกลบจากภายนอกโปรแกรม โปรแกรมบันทึกรายชื่อของคุณลงไฟล์ใหม่จากหน่วยความจำแล้ว ไม่ต้องทำอะไรเพิ่ม (ถ้าเกิดซ้ำบ่อย ให้ตรวจดูโปรแกรมซิงก์ที่อาจลบไฟล์นี้)",
+    en: "The data file was removed outside the app. The app has saved your contacts again from memory; no action is needed. (If this keeps happening, check whether a sync app is deleting the file.)",
+  },
   "notice.data_file_damaged": {
     th: "ไฟล์ข้อมูลถูกแทนที่ด้วยไฟล์ที่เสียหายจากภายนอกโปรแกรม (เช่น โปรแกรมซิงก์) รายชื่อของคุณยังอยู่ในโปรแกรมครบ และการเพิ่มหรือแก้ไขครั้งถัดไปจะบันทึกทับไฟล์ที่เสียหาย",
     en: "The data file was replaced by a damaged copy outside the app (for example by a sync app). Your contacts are still here in the app; your next change saves them over the damaged file.",

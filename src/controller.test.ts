@@ -113,6 +113,7 @@ describe("data-notice", () => {
     ["data_file_missing", "removed outside the app"],
     ["data_file_damaged", "damaged copy"],
     ["recovered_from_backup", "restored from the latest backup"],
+    ["data_file_restored", "saved your contacts again"],
   ])("shows %s as a dismissible banner", async (code, text) => {
     const { app } = await boot();
     fire("data-notice", code);
@@ -126,6 +127,36 @@ describe("data-notice", () => {
     const { app } = await boot();
     fire("data-notice", "brand_new");
     expect(app.querySelector(".banner")?.textContent).toContain("unexpected");
+  });
+});
+
+describe("settings save", () => {
+  it("re-reads the app state once and the library results are still shown afterwards", async () => {
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "get_app_state") return state;
+      if (cmd === "search_contacts") return [somchai];
+      return undefined;
+    });
+    const { app, ctrl } = await boot();
+    ctrl.ctx.go({ name: "settings" });
+    const save = [...app.querySelectorAll("button")].find((b) => b.textContent === "Save")!;
+    save.click();
+    await vi.waitFor(() => expect(app.textContent).toContain("Settings saved."));
+    expect(calls("save_settings").length).toBe(1);
+    expect(calls("get_app_state").length).toBe(2);
+    // Nothing else that could replace the library is called (no setup/change folder).
+    expect(calls("setup_data_dir").length + calls("change_data_dir").length).toBe(0);
+    expect(h2(app)).toBe("Settings");
+    ctrl.ctx.go({ name: "search" });
+    await vi.waitFor(() => expect(app.querySelector(".row")?.textContent).toContain("สมชาย ใจดี"));
+  });
+
+  it("shows a data notice reported by get_app_state after saving", async () => {
+    const { app, ctrl } = await boot();
+    ctrl.ctx.go({ name: "settings" });
+    state = { ...state, notice: "data_file_restored" };
+    [...app.querySelectorAll("button")].find((b) => b.textContent === "Save")!.click();
+    await vi.waitFor(() => expect(app.querySelector(".banner")?.textContent).toContain("saved your contacts again"));
   });
 });
 

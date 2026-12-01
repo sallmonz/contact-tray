@@ -49,6 +49,7 @@ export const NOTICE_CODES = [
   "hotkey_unavailable",
   "data_file_missing",
   "data_file_damaged",
+  "data_file_restored",
 ] as const;
 
 export function noticeKey(code: string): string {
