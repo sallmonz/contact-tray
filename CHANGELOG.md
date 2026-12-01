@@ -40,8 +40,8 @@ First release.
     Del deletes and Backspace or Esc cancels. A held key does not delete.
   - Add/edit form: Enter saves (also in Notes), Shift+Enter is a new line in
     Notes, Esc cancels, Backspace cancels only when the cursor is not in a text
-    field.
-  - Keys are ignored while an input method (for example Thai or Japanese) is
+    field and the form is unchanged. Enter on a button presses that button.
+  - Keys are ignored while an input method (for example a Japanese, Chinese or Korean one) is
     composing text, or while Ctrl, Alt or Cmd is held.
 - The contact card shows every field in the same layout as the edit form, with
   "—" for empty values, and the add/edit and contact screens keep clear space

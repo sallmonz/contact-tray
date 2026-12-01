@@ -43,8 +43,9 @@ required checks from A2 show up.
 ## 2. Confirm the Windows test
 
 1. Open the repository **Actions** tab, choose the latest successful **Dev build**
-   run on `develop` (it must be built from the commit you intend to release),
-   and download the artifact. Steps for this are in [dev-setup.md](dev-setup.md).
+   run on `develop` (it must be built from the `develop` commit you are about to
+   merge; the commit you tag later is the merge commit on `main`, which has
+   the same content but a different SHA), and download the artifact. Steps for this are in [dev-setup.md](dev-setup.md).
 2. Install it on a real Windows machine and run all of
    [manual-test.md](manual-test.md), including items 34 to 36 (keyboard keys
    and layout).
@@ -54,8 +55,8 @@ required checks from A2 show up.
 ## 3. Pull request `develop` to `main`
 
 1. On GitHub, open a pull request from `develop` into `main`. Check that the
-   version in `package.json`, `src-tauri/tauri.conf.json` and
-   `src-tauri/Cargo.toml` is `1.0.0` and that [CHANGELOG.md](../CHANGELOG.md)
+   version in `package.json`, `src-tauri/tauri.conf.json`,
+   `src-tauri/Cargo.toml` and `core/Cargo.toml` is `1.0.0` and that [CHANGELOG.md](../CHANGELOG.md)
    says what you want users to read.
 2. Wait for CI to pass (all checks required by A2).
 3. Merge it. Note the commit that is now at the head of `main`.
@@ -107,7 +108,8 @@ delete the draft it created, fix A5 and start again (Part B step 4).
 ## 6. Verify the draft, then publish
 
 1. **Releases** then the draft `Contact Tray v1.0.0`. It must have exactly
-   4 files: `Contact-Tray_1.0.0_x64-setup.exe`, `Contact-Tray_1.0.0_aarch64.dmg`,
+   4 uploaded files (GitHub also lists its automatically generated "Source code"
+   zip and tar.gz archives; those are not ours): `Contact-Tray_1.0.0_x64-setup.exe`, `Contact-Tray_1.0.0_aarch64.dmg`,
    `Contact-Tray_1.0.0_x64.dmg` (1 NSIS exe + 2 dmg) and `SHA256SUMS.txt`.
 2. Compare `SHA256SUMS.txt` with the checksums printed in the `publish` job log,
    download the files and check them (commands in

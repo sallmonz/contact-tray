@@ -132,9 +132,9 @@ Each email address can belong to only one contact. If you add a new contact whos
 | Add / edit form | Enter | Save (also in the Notes box) |
 | Add / edit form | Shift+Enter | New line in the Notes box |
 | Add / edit form | Esc | Cancel without saving |
-| Add / edit form | Backspace | Cancel, but only when the cursor is not in a text field (inside a field it deletes a character as usual) |
+| Add / edit form | Backspace | Cancel, but only when the cursor is not in a text field **and** you have not changed anything in the form (inside a field it deletes a character as usual; once you have edited something it does nothing, use Esc or **Cancel** to leave) |
 
-Enter on a button (for example **Cancel**) presses that button. These keys do nothing while you are composing text with an input method (such as Thai or Japanese) or while Ctrl, Alt or Cmd is held.
+Enter on a button (for example **Cancel**, also in the delete question) presses that button. The contact card and form keys do nothing while you are composing text with an input method (such as a Japanese, Chinese or Korean one; this includes Esc and Enter), while Ctrl, Alt or Cmd is held, or when the key is held down and repeating.
 
 ## 4. Move to a new computer
 
