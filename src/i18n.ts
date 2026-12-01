@@ -53,6 +53,11 @@ export const DICT: Record<string, Entry> = {
   "card.confirm_yes": { th: "ลบเลย", en: "Yes, delete" },
   "card.confirm_no": { th: "ยกเลิก", en: "Cancel" },
   "card.no_name": { th: "(ไม่มีชื่อ)", en: "(no name)" },
+  "card.key_hints": { th: "Backspace = กลับ · Del = ลบ", en: "Backspace = back · Del = delete" },
+  "card.confirm_hints": {
+    th: "Enter หรือ Del = ลบ · Backspace หรือ Esc = ยกเลิก",
+    en: "Enter or Del = delete · Backspace or Esc = cancel",
+  },
   "card.notes": { th: "บันทึก", en: "Notes" },
 
   "form.title_new": { th: "เพิ่มคนใหม่", en: "New contact" },
@@ -69,6 +74,10 @@ export const DICT: Record<string, Entry> = {
   "form.email_blocked": { th: "แก้ไขอีเมลที่ไม่ถูกต้องก่อนบันทึก", en: "Fix the invalid emails before saving" },
   "form.save": { th: "บันทึก", en: "Save" },
   "form.cancel": { th: "ยกเลิก", en: "Cancel" },
+  "form.key_hints": {
+    th: "Enter = บันทึก · Shift+Enter = ขึ้นบรรทัดใหม่ในบันทึก · Esc = ยกเลิก",
+    en: "Enter = save · Shift+Enter = new line in notes · Esc = cancel",
+  },
 
   "setup.title": { th: "เลือกที่เก็บข้อมูล", en: "Choose where to keep your data" },
   "setup.create": { th: "สร้างใหม่ในโฟลเดอร์ที่เลือก", en: "Create new in the folder I choose" },

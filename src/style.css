@@ -32,7 +32,7 @@ body {
 }
 #app { display: flex; flex-direction: column; height: 100vh; }
 #banners { flex: none; }
-#view { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 12px; overflow-y: auto; }
+#view { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 12px 16px; overflow-y: auto; }
 .banner { display: flex; justify-content: space-between; gap: 8px; align-items: center; background: var(--banner); padding: 6px 12px; font-size: 13px; }
 .banner button { border: 0; background: none; color: inherit; font-size: 16px; cursor: pointer; }
 h2 { margin: 0 0 8px; font-size: 16px; }
@@ -57,10 +57,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.danger { color: var(--danger); border-color: var(--danger); }
 button.link { border: 0; color: var(--accent); padding: 2px 0; }
 .hidden { display: none !important; }
-.fields { margin: 0; display: grid; grid-template-columns: 90px 1fr; gap: 2px 10px; }
-.fields dt { color: var(--muted); }
-.fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.card-title { font-size: 20px; }
+.card-title { font-size: 16px; margin-bottom: 4px; }
 .notice { background: var(--sel); padding: 6px 10px; border-radius: 6px; margin-bottom: 8px; }
 .error { color: var(--danger); min-height: 1em; }
 .field { display: block; margin-bottom: 6px; }
@@ -68,6 +65,12 @@ button.link { border: 0; color: var(--accent); padding: 2px 0; }
 .form { display: flex; flex-direction: column; min-height: 100%; }
 .form h2 { margin-bottom: 4px; }
 .form .field { margin-bottom: 4px; }
+/* Card (detail) view: a value sits where the form has its input, so both align. */
+.value { padding: 6px 9px; min-height: calc(1.4em + 14px); overflow-wrap: anywhere; }
+.value.empty { color: var(--muted); }
+.notes-value { white-space: pre-wrap; }
+.email-value { margin-bottom: 2px; }
+.key-hints { color: var(--muted); font-size: 12px; margin-top: 6px; }
 .email-row { display: flex; gap: 4px; align-items: center; margin-bottom: 2px; }
 .email-row button { padding: 2px 8px; }
 .field-error { color: var(--danger); font-size: 12px; }

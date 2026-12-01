@@ -118,6 +118,24 @@ Each email address can belong to only one contact. If you add a new contact whos
 3. Or click **Delete**. The app asks **Delete this contact?**; click **Yes, delete** to confirm or **Cancel** to keep it. Deleting cannot be undone from inside the app.
 4. **Back** (or Esc) returns to the search.
 
+### Keyboard shortcuts
+
+| Where | Key | What it does |
+| --- | --- | --- |
+| Search | Up / Down arrows | Choose a result |
+| Search | Enter | Open the chosen contact (nobody found: add the typed text as a new contact) |
+| Search | Esc | Hide the window |
+| Contact card | Backspace or Esc | Go back to the search |
+| Contact card | Del | Ask **Delete this contact?** |
+| Delete question | Enter or Del | Delete the contact (press the key again; holding it down does not count) |
+| Delete question | Backspace or Esc | Cancel and stay on the contact |
+| Add / edit form | Enter | Save (also in the Notes box) |
+| Add / edit form | Shift+Enter | New line in the Notes box |
+| Add / edit form | Esc | Cancel without saving |
+| Add / edit form | Backspace | Cancel, but only when the cursor is not in a text field **and** you have not changed anything in the form (inside a field it deletes a character as usual; once you have edited something it does nothing, use Esc or **Cancel** to leave) |
+
+Enter on a button (for example **Cancel**, also in the delete question) presses that button. The contact card and form keys do nothing while you are composing text with an input method (such as a Japanese, Chinese or Korean one; this includes Esc and Enter), while Ctrl, Alt or Cmd is held, or when the key is held down and repeating.
+
 ## 4. Move to a new computer
 
 1. On the old computer, copy the whole data folder (the folder you chose in section 2, which contains `contacts.json`) to a USB drive or cloud drive.
@@ -227,10 +245,10 @@ Each release on the Releases page has a file `SHA256SUMS.txt`. It lists a checks
 1. Download the installer and `SHA256SUMS.txt` from the same release on https://github.com/sallmonz/contact-tray/releases
 2. Work out the checksum of the installer (replace the file name with the one you downloaded):
    - Windows: open PowerShell in your Downloads folder (in File Explorer, click the address bar, type `powershell` and press Enter), then run:
-     `Get-FileHash .\Contact-Tray_0.1.0_x64-setup.exe -Algorithm SHA256`
+     `Get-FileHash .\Contact-Tray_1.0.0_x64-setup.exe -Algorithm SHA256`
      The result is in the **Hash** column. If it is cut off with `...`, run the same command with ` | Format-List` added at the end.
    - macOS: open Terminal and run:
-     `shasum -a 256 ~/Downloads/Contact-Tray_0.1.0_aarch64.dmg`
+     `shasum -a 256 ~/Downloads/Contact-Tray_1.0.0_aarch64.dmg`
      The result is the long string before the file name.
 3. Open `SHA256SUMS.txt` (for example with Notepad or TextEdit) and find the line with the same file name. The two strings must be identical. Upper or lower case does not matter (Windows shows capital letters).
 4. If they differ, do not run the file. Delete it and download it again from the official Releases page. If it still differs, report it (see `SECURITY.md` in the repository).

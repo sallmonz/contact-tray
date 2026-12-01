@@ -30,6 +30,8 @@ Your contacts stay on your computer, in the folder you choose. The app does not 
 - The installers are unsigned (no Windows or Apple certificate), so expect a security warning on first launch.
 - There are no automatic updates; download new versions manually from Releases.
 - The data file is not encrypted. Use BitLocker (Windows) or FileVault (macOS) if you need that.
+- Search shows at most 50 results, and the tray menu labels are English only.
+- Version 1.0.0 is the first release: it has been tested by hand on Windows only, so please keep your own backup of the data folder (see the user guide).
 
 ## Testing a development build
 
@@ -57,6 +59,8 @@ Repo layout:
 - `docs/` - user guides (English and Thai) and the manual Windows test checklist
 - `.github/workflows/` - CI and the release workflow (builds draft releases from `v*` tags)
 - `docs/release-checklist.md` - owner-only GitHub settings and the per-release routine
+- `docs/release-runbook.md` - the ordered steps to publish a release
+- `CHANGELOG.md` - what changed in each version
 
 ## License
 
