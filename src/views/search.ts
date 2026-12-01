@@ -94,8 +94,9 @@ export function mountSearch(root: HTMLElement, ctx: Ctx): ViewHandle {
       ev.preventDefault();
       selected = moveIndex(selected, results.length, ev.key);
       render();
-    } else if (ev.key === "Enter" && ev.target === input && !ev.isComposing) {
+    } else if (ev.key === "Enter" && ev.target === input && !ev.isComposing && ev.keyCode !== 229) {
       // While composing, Enter confirms an IME candidate (Thai/Japanese input): leave it alone.
+      // WKWebView (macOS) sends that confirming keydown after compositionend, with keyCode 229.
       ev.preventDefault();
       void onEnter();
     }

@@ -21,12 +21,16 @@ export const DICT: Record<string, Entry> = {
     en: "The data file was removed outside the app. Your contacts are still here in the app; they will be saved to the file again on your next change (add or edit something now to save them right away).",
   },
   "notice.data_file_restored": {
-    th: "ไฟล์ข้อมูลถูกลบจากภายนอกโปรแกรม โปรแกรมบันทึกรายชื่อของคุณลงไฟล์ใหม่จากหน่วยความจำแล้ว ไม่ต้องทำอะไรเพิ่ม (ถ้าเกิดซ้ำบ่อย ให้ตรวจดูโปรแกรมซิงก์ที่อาจลบไฟล์นี้)",
+    th: "ไฟล์ข้อมูลถูกลบจากภายนอกโปรแกรม โปรแกรมบันทึกรายชื่อของคุณจากหน่วยความจำลงไฟล์ข้อมูลอีกครั้งแล้ว ไม่ต้องทำอะไรเพิ่ม (ถ้าเกิดซ้ำบ่อย ให้ตรวจดูโปรแกรมซิงก์ที่อาจลบไฟล์นี้)",
     en: "The data file was removed outside the app. The app has saved your contacts again from memory; no action is needed. (If this keeps happening, check whether a sync app is deleting the file.)",
   },
   "notice.data_file_damaged": {
     th: "ไฟล์ข้อมูลถูกแทนที่ด้วยไฟล์ที่เสียหายจากภายนอกโปรแกรม (เช่น โปรแกรมซิงก์) รายชื่อของคุณยังอยู่ในโปรแกรมครบ และการเพิ่มหรือแก้ไขครั้งถัดไปจะบันทึกทับไฟล์ที่เสียหาย",
     en: "The data file was replaced by a damaged copy outside the app (for example by a sync app). Your contacts are still here in the app; your next change saves them over the damaged file.",
+  },
+  "notice.data_file_damaged_restored": {
+    th: "ไฟล์ข้อมูลเสียหายจากภายนอกโปรแกรม (เช่น โปรแกรมซิงก์) โปรแกรมบันทึกรายชื่อของคุณจากหน่วยความจำลงไฟล์ข้อมูลอีกครั้งแล้ว ไม่ต้องทำอะไรเพิ่ม ไฟล์ที่เสียหายถูกเก็บไว้ข้าง ๆ ไฟล์ข้อมูล ในชื่อที่ขึ้นต้นด้วย contacts.damaged- (ลบได้เมื่อแน่ใจว่าไม่ต้องการแล้ว)",
+    en: "The data file was damaged outside the app (for example by a sync app). The app has saved your contacts to the data file again from memory; no action is needed. The damaged file was kept beside the data file with a name starting with contacts.damaged- (you can delete it once you are sure you do not need it).",
   },
   "notice.hotkey_unavailable": {
     th: "ลงทะเบียนปุ่มลัดไม่ได้ (อาจมีโปรแกรมอื่นใช้อยู่) เปลี่ยนได้ที่ตั้งค่า",
@@ -144,7 +148,10 @@ export const DICT: Record<string, Entry> = {
   "settings.lang_en": { th: "English", en: "English" },
   "settings.folder": { th: "โฟลเดอร์ข้อมูล", en: "Data folder" },
   "settings.change_folder": { th: "เปลี่ยนโฟลเดอร์ข้อมูล…", en: "Change data folder…" },
-  "settings.folder_changed": { th: "ย้ายข้อมูลไปโฟลเดอร์ใหม่แล้ว (โฟลเดอร์เดิมไม่ถูกลบ)", en: "Data copied to the new folder (the old folder was not deleted)." },
+  "settings.folder_changed": {
+    th: "บันทึกรายชื่อของคุณลงโฟลเดอร์ใหม่แล้ว (โฟลเดอร์เดิมไม่ถูกลบ)",
+    en: "Your contacts were saved to the new folder (the old folder was not deleted).",
+  },
   "settings.saved": { th: "บันทึกการตั้งค่าแล้ว", en: "Settings saved." },
   "settings.save": { th: "บันทึก", en: "Save" },
   "settings.back": { th: "กลับ", en: "Back" },

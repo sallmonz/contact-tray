@@ -114,6 +114,7 @@ describe("data-notice", () => {
     ["data_file_damaged", "damaged copy"],
     ["recovered_from_backup", "restored from the latest backup"],
     ["data_file_restored", "saved your contacts again"],
+    ["data_file_damaged_restored", "contacts.damaged-"],
   ])("shows %s as a dismissible banner", async (code, text) => {
     const { app } = await boot();
     fire("data-notice", code);

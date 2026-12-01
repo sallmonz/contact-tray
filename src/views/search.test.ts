@@ -177,6 +177,21 @@ describe("search view", () => {
     expect(ctx.go).not.toHaveBeenCalled();
   });
 
+  it("Enter with keyCode 229 after compositionend (macOS WKWebView) is left alone; plain Enter still works", async () => {
+    type(root, "som");
+    await vi.waitFor(() => expect(root.querySelectorAll(".row").length).toBe(2));
+    const input = root.querySelector("input") as HTMLInputElement;
+    const ime = new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true, isComposing: false });
+    input.dispatchEvent(ime);
+    expect(ime.defaultPrevented).toBe(false);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ctx.go).not.toHaveBeenCalled();
+    const plain = new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true });
+    input.dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(ctx.go).toHaveBeenCalled());
+  });
+
   it("stops handling keys after dispose", () => {
     handle.dispose();
     invoke.mockClear();

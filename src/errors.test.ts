@@ -74,6 +74,13 @@ describe("setup reasons", () => {
     expect(NOTICE_CODES).toContain("data_file_damaged");
     expect(NOTICE_CODES).toContain("data_file_restored");
     expect(noticeKey("data_file_restored")).toBe("notice.data_file_restored");
+    expect(NOTICE_CODES).toContain("data_file_damaged_restored");
+    expect(noticeKey("data_file_damaged_restored")).toBe("notice.data_file_damaged_restored");
+    expect(DICT["notice.data_file_damaged_restored"]?.th).toContain("contacts.damaged-");
+    expect(DICT["notice.data_file_damaged_restored"]?.en).toContain("contacts.damaged-");
+    // "ลงไฟล์ใหม่" reads as "into a new file": the file is the same data file.
+    expect(DICT["notice.data_file_restored"]?.th).not.toContain("ลงไฟล์ใหม่");
+    expect(DICT["notice.data_file_restored"]?.th).toContain("ลงไฟล์ข้อมูลอีกครั้ง");
     expect(errorKey("inside_app_folder")).toBe("err.inside_app_folder");
   });
 });
