@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Only what the main window's TypeScript calls: event listen/unlisten, clipboard read, folder picker. Hotkey and autostart are driven from Rust and need no webview permission.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "clipboard-manager:allow-read-text",
+    "dialog:allow-open"
+  ]
+}
