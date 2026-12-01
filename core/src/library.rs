@@ -1,6 +1,7 @@
+use crate::config::CopyError;
 use crate::model::{AddOutcome, Book, BookError, Contact, ContactInput};
 use crate::search::search;
-use crate::storage::{self, LoadOutcome, StorageError, DATA_FILE};
+use crate::storage::{self, LoadOutcome, StorageError, BACKUP_FILE, DATA_FILE};
 use serde::Serialize;
 use std::fmt;
 use std::fs;
@@ -270,6 +271,35 @@ impl Library {
         }
     }
 
+    /// Write the current book (memory, not the files on disk) into the
+    /// folder `to`, for "Change data folder". Refuses with `TargetHasData`
+    /// if `to` already has `contacts.json` or `contacts.json.bak`; creates
+    /// `to` if needed. Saves twice so the new folder also gets a valid
+    /// `contacts.json.bak` (the same content). On failure only the data and
+    /// backup files this call created are removed; other files in `to` and
+    /// the source folder are never touched.
+    pub fn export_to(&self, to: &Path) -> Result<(), CopyError> {
+        let (main, bak) = (to.join(DATA_FILE), to.join(BACKUP_FILE));
+        if main.exists() || bak.exists() {
+            return Err(CopyError::TargetHasData);
+        }
+        fs::create_dir_all(to)?;
+        // Checked again after creating: the folder may have existed already.
+        if main.exists() || bak.exists() {
+            return Err(CopyError::TargetHasData);
+        }
+        let written = storage::save(to, &self.book).and_then(|()| storage::save(to, &self.book));
+        if let Err(e) = written {
+            let _ = fs::remove_file(&main);
+            let _ = fs::remove_file(&bak);
+            return Err(match e {
+                StorageError::Io(e) => CopyError::Io(e),
+                other => CopyError::Io(std::io::Error::other(other.to_string())),
+            });
+        }
+        Ok(())
+    }
+
     /// The notice recorded by the last refresh that produced one, if not yet taken.
     pub fn take_notice(&mut self) -> Option<Notice> {
         self.pending.take()
@@ -324,6 +354,7 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::CopyError;
     use crate::model::{AddOutcome, Book, Contact, ContactInput};
     use crate::storage::{self, BACKUP_FILE, DATA_FILE};
     use std::fs;
@@ -860,6 +891,96 @@ mod tests {
         assert_eq!(names(&lib), vec!["A"]);
         assert_eq!(fs::read(dir.path().join(DATA_FILE)).unwrap(), b"{ broken");
         assert!(damaged_copies(dir.path()).is_empty());
+    }
+
+    /// Every file in `dir` with its bytes, sorted by name.
+    fn snapshot(dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+        let mut v: Vec<(String, Vec<u8>)> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| {
+                let e = e.unwrap();
+                let bytes = fs::read(e.path()).unwrap_or_default();
+                (e.file_name().to_string_lossy().into_owned(), bytes)
+            })
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn export_with_a_damaged_main_writes_memory_not_the_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        fs::create_dir(&src).unwrap();
+        let lib = seed_two(&src);
+        // Damaged main + good backup [A] on disk, memory [A,B] (the state
+        // before R1's repair, or when it could not run).
+        fs::write(src.join(DATA_FILE), b"{ broken").unwrap();
+        let before = snapshot(&src);
+        let to = dir.path().join("new").join("place");
+        lib.export_to(&to).unwrap();
+        assert_eq!(file_names(&to), vec!["A", "B"]);
+        let (_, notice) = open(&to);
+        assert_eq!(notice, None);
+        assert_eq!(backup_names(&to), vec!["A", "B"], "a valid backup exists");
+        assert_eq!(snapshot(&src), before, "source folder untouched");
+    }
+
+    #[test]
+    fn export_with_a_missing_main_writes_everything() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        fs::create_dir(&src).unwrap();
+        let lib = seed_two(&src);
+        fs::remove_file(src.join(DATA_FILE)).unwrap();
+        let before = snapshot(&src);
+        let to = dir.path().join("to");
+        lib.export_to(&to).unwrap();
+        assert_eq!(file_names(&to), vec!["A", "B"]);
+        assert_eq!(snapshot(&src), before);
+    }
+
+    #[test]
+    fn export_refuses_a_target_that_has_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        fs::create_dir(&src).unwrap();
+        let lib = seed_two(&src);
+        for name in [DATA_FILE, BACKUP_FILE] {
+            let to = dir.path().join(format!("to-{name}"));
+            fs::create_dir(&to).unwrap();
+            fs::write(to.join(name), b"precious").unwrap();
+            let before = snapshot(&to);
+            assert!(matches!(lib.export_to(&to), Err(CopyError::TargetHasData)));
+            assert_eq!(snapshot(&to), before, "{name}");
+        }
+    }
+
+    #[test]
+    fn export_failure_leaves_no_partial_files_and_a_retry_works() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        fs::create_dir(&src).unwrap();
+        let lib = seed_two(&src);
+        let before = snapshot(&src);
+        let to = dir.path().join("to");
+        fs::create_dir(&to).unwrap();
+        fs::write(to.join("notes.txt"), b"mine").unwrap();
+        // The backup temp name is taken by a folder: the second save fails
+        // after the first one wrote contacts.json.
+        let blocker = to.join("contacts.json.bak.tmp");
+        fs::create_dir(&blocker).unwrap();
+        assert!(matches!(lib.export_to(&to), Err(CopyError::Io(_))));
+        fs::remove_dir(&blocker).unwrap();
+        assert_eq!(
+            snapshot(&to),
+            vec![("notes.txt".to_string(), b"mine".to_vec())],
+            "only pre-existing files remain"
+        );
+        lib.export_to(&to).unwrap();
+        assert_eq!(file_names(&to), vec!["A", "B"]);
+        assert_eq!(fs::read(to.join("notes.txt")).unwrap(), b"mine");
+        assert_eq!(snapshot(&src), before);
     }
 
     #[test]
