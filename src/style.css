@@ -64,7 +64,7 @@ button.link { border: 0; color: var(--accent); padding: 2px 0; }
 .error { color: var(--danger); min-height: 1em; }
 .field { display: block; margin-bottom: 6px; }
 .field > span:first-child { display: block; color: var(--muted); font-size: 12px; }
-.form { display: flex; flex-direction: column; min-height: 100%; }
+.form { display: flex; flex: none; flex-direction: column; min-height: 100%; }
 .form h2 { margin-bottom: 4px; }
 .form .field { margin-bottom: 4px; }
 /* Card (detail) view: a value sits where the form has its input, so both align. */
