@@ -2,7 +2,7 @@ use crate::model::{Book, SCHEMA_VERSION};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub const DATA_FILE: &str = "contacts.json";
@@ -130,6 +130,62 @@ pub fn save(dir: &Path, book: &Book) -> Result<(), StorageError> {
         let _ = fs::remove_file(&tmp);
     }
     result
+}
+
+/// True only when the main file exists, can be read, and is damaged (empty
+/// or not a valid book). A newer-schema file is NOT damaged: it is a
+/// legitimate file from a newer app version and must never be moved.
+pub fn main_is_damaged(dir: &Path) -> bool {
+    match fs::read(dir.join(DATA_FILE)) {
+        Ok(bytes) => matches!(parse(&bytes), Err(StorageError::Corrupt)),
+        Err(_) => false,
+    }
+}
+
+/// Upper bound on the numeric suffix tried for a damaged copy's name.
+const MAX_DAMAGED_SUFFIX: u32 = 1000;
+
+fn damaged_name(stamp: &str, n: u32) -> String {
+    if n == 1 {
+        format!("contacts.damaged-{stamp}.json")
+    } else {
+        format!("contacts.damaged-{stamp}-{n}.json")
+    }
+}
+
+/// Move the main file aside as `contacts.damaged-<stamp>.json` (or
+/// `…-<n>.json` if that name is taken) in the same folder and return the new
+/// path. Never replaces an existing file: a name is used only when nothing
+/// (file, folder or link) exists under it.
+pub fn set_aside_damaged(dir: &Path, stamp: &str) -> std::io::Result<PathBuf> {
+    let main = dir.join(DATA_FILE);
+    for n in 1..=MAX_DAMAGED_SUFFIX {
+        let target = dir.join(damaged_name(stamp, n));
+        match fs::symlink_metadata(&target) {
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                fs::rename(&main, &target)?;
+                return Ok(target);
+            }
+            _ => continue,
+        }
+    }
+    Err(std::io::Error::new(
+        ErrorKind::AlreadyExists,
+        "no free name for the damaged copy",
+    ))
+}
+
+/// Undo `set_aside_damaged`: move `aside` back to the main file name, but
+/// only while no main file exists (never replaces one).
+pub fn put_back_damaged(dir: &Path, aside: &Path) -> std::io::Result<()> {
+    let main = dir.join(DATA_FILE);
+    match fs::symlink_metadata(&main) {
+        Err(e) if e.kind() == ErrorKind::NotFound => fs::rename(aside, &main),
+        _ => Err(std::io::Error::new(
+            ErrorKind::AlreadyExists,
+            "a data file appeared meanwhile",
+        )),
+    }
 }
 
 pub fn modified_time(dir: &Path) -> Option<SystemTime> {

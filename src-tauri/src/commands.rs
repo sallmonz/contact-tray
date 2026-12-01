@@ -505,8 +505,12 @@ mod tests {
         std::fs::write(d.path().join(DATA_FILE), b"{ broken").unwrap();
         let (reason, notice) = sync_library(&mut slot, d.path());
         assert_eq!(reason, None);
-        assert_eq!(notice, Some(Notice::DataFileDamaged));
+        assert_eq!(notice, Some(Notice::DataFileDamagedRestored));
         assert_eq!(names_in(&slot), vec!["A", "B"]);
+        // Memory was written back as the data file (not the older backup).
+        let (reopened, n) = Library::open(d.path().to_path_buf()).unwrap();
+        assert_eq!(n, None);
+        assert_eq!(names_in(&Some(reopened)), vec!["A", "B"]);
     }
 
     #[test]

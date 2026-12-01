@@ -22,9 +22,15 @@ pub enum Notice {
     /// again from memory immediately. Nothing to do for the user.
     DataFileRestored,
     /// The data file was replaced by a damaged one while the app was running
-    /// and a valid backup exists. Memory (newer than the backup) is kept; the
-    /// next change writes it over the damaged file.
+    /// and a valid backup exists, and the damaged file could not be set aside
+    /// and replaced from memory right away (`DataFileDamagedRestored` is the
+    /// normal case). Memory (newer than the backup) is kept; the next change
+    /// writes it over the damaged file.
     DataFileDamaged,
+    /// The data file was replaced by a damaged one while the app was running.
+    /// The damaged file was kept beside it as `contacts.damaged-<UTC>.json`
+    /// and memory was saved again as the data file.
+    DataFileDamagedRestored,
 }
 
 impl Notice {
@@ -35,6 +41,7 @@ impl Notice {
             Notice::DataFileMissing => "data_file_missing",
             Notice::DataFileDamaged => "data_file_damaged",
             Notice::DataFileRestored => "data_file_restored",
+            Notice::DataFileDamagedRestored => "data_file_damaged_restored",
         }
     }
 }
@@ -112,6 +119,9 @@ pub struct Library {
     memory_is_authoritative: bool,
     /// A `DataFileMissing` was reported and the file has not been written since.
     missing_reported: bool,
+    /// Fingerprint of a damaged data file that could not be set aside and
+    /// replaced from memory: not retried for that same file (no retry storm).
+    damaged_failed_fp: Fingerprint,
     /// Set by `refresh_if_changed` (once per occurrence); see `take_notice`.
     pending: Option<Notice>,
 }
@@ -143,6 +153,7 @@ impl Library {
                 last_fp: fp,
                 memory_is_authoritative: from_file,
                 missing_reported: false,
+                damaged_failed_fp: None,
                 pending: None,
             },
             notice,
@@ -161,8 +172,11 @@ impl Library {
     /// good file or was saved, a data file that disappears is written again
     /// from memory at once (`DataFileRestored`; if that write fails,
     /// `DataFileMissing` and it is retried on later refreshes and saves), and
-    /// a data file replaced by a damaged one while a valid backup exists
-    /// keeps memory (`DataFileDamaged`; the next change writes over it).
+    /// a data file replaced by a damaged one is set aside as
+    /// `contacts.damaged-<UTC>.json` and memory saved in its place
+    /// (`DataFileDamagedRestored`; if that fails, memory is kept and, with a
+    /// valid backup, `DataFileDamaged`, else `Corrupt`). A newer-schema file
+    /// is never moved or overwritten (`unsupported_version`).
     /// Notices are recorded once per occurrence for `take_notice`.
     pub fn refresh_if_changed(&mut self) -> Result<(), LibraryError> {
         if !self.dir.is_dir() {
@@ -175,6 +189,17 @@ impl Library {
         }
         if fp == self.last_fp {
             return Ok(());
+        }
+        if self.memory_is_authoritative
+            && fp != self.damaged_failed_fp
+            && storage::main_is_damaged(&self.dir)
+        {
+            if self.replace_damaged_file() {
+                return Ok(());
+            }
+            // Could not set it aside or save: keep memory and fall back to the
+            // old handling below (DataFileDamaged with a valid backup, else Corrupt).
+            self.damaged_failed_fp = fp;
         }
         let (book, notice, from_file) = load_book(&self.dir)?;
         self.last_fp = fp;
@@ -215,6 +240,32 @@ impl Library {
                     self.pending = Some(Notice::DataFileMissing);
                     self.missing_reported = true;
                 }
+            }
+        }
+    }
+
+    /// The data file is damaged while memory is authoritative: keep the
+    /// damaged file beside it as `contacts.damaged-<UTC>.json` and save memory
+    /// as the data file. The backup is not rotated (there is no main file at
+    /// save time). True on success; on failure the damaged file is put back
+    /// and nothing else changes.
+    fn replace_damaged_file(&mut self) -> bool {
+        let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+        let Ok(aside) = storage::set_aside_damaged(&self.dir, &stamp) else {
+            return false;
+        };
+        match storage::save(&self.dir, &self.book) {
+            Ok(()) => {
+                self.last_fp = fingerprint(&self.dir);
+                self.missing_reported = false;
+                self.pending = Some(Notice::DataFileDamagedRestored);
+                true
+            }
+            Err(_) => {
+                // If even this fails the main file stays missing and the next
+                // refresh writes memory back (`restore_missing_file`).
+                let _ = storage::put_back_damaged(&self.dir, &aside);
+                false
             }
         }
     }
@@ -405,23 +456,40 @@ mod tests {
     }
 
     #[test]
-    fn refresh_with_corrupt_file_keeps_memory_and_never_overwrites() {
+    fn refresh_with_corrupt_file_and_no_backup_keeps_memory_and_the_damaged_copy() {
         let dir = tempfile::tempdir().unwrap();
         let (mut lib, _) = open(dir.path());
         lib.add(input("A", "a@x.test")).unwrap();
         let m = dir.path().join(DATA_FILE);
         fs::write(&m, b"x").unwrap();
         fs::remove_file(dir.path().join(BACKUP_FILE)).ok();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamagedRestored));
+        assert_eq!(names(&lib), vec!["A"]);
+        let copies = damaged_copies(dir.path());
+        assert_eq!(copies.len(), 1);
+        assert_eq!(fs::read(dir.path().join(&copies[0])).unwrap(), b"x");
+        assert!(!dir.path().join(BACKUP_FILE).exists());
+        lib.add(input("B", "b@x.test")).unwrap();
+        assert_eq!(file_names(dir.path()), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn refresh_with_corrupt_file_and_no_backup_before_any_file_was_seen_never_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut lib, _) = open(dir.path());
+        let m = dir.path().join(DATA_FILE);
+        fs::write(&m, b"x").unwrap();
         assert!(matches!(
             lib.refresh_if_changed(),
             Err(LibraryError::Corrupt)
         ));
-        assert_eq!(names(&lib), vec!["A"]);
         assert!(matches!(
             lib.add(input("B", "b@x.test")),
             Err(LibraryError::Corrupt)
         ));
         assert_eq!(fs::read(&m).unwrap(), b"x");
+        assert!(damaged_copies(dir.path()).is_empty());
     }
 
     fn seed_two(dir: &std::path::Path) -> Library {
@@ -556,12 +624,13 @@ mod tests {
         // A sync client puts back a damaged file; the backup (A only) is valid.
         fs::write(dir.path().join(DATA_FILE), b"{ broken by a sync client").unwrap();
         lib.refresh_if_changed().unwrap();
-        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamaged));
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamagedRestored));
         assert_eq!(
             sorted(&lib),
             vec!["A", "B"],
             "memory must not revert to the backup"
         );
+        assert_eq!(file_names(dir.path()), vec!["A", "B"]);
         lib.add(input("C", "c@x.test")).unwrap();
         assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
     }
@@ -616,7 +685,7 @@ mod tests {
         let mut lib = seed_two(dir.path());
         fs::write(dir.path().join(DATA_FILE), b"{ broken by a sync client").unwrap();
         lib.refresh_if_changed().unwrap();
-        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamaged));
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamagedRestored));
         lib.refresh_if_changed().unwrap();
         assert_eq!(lib.take_notice(), None);
         let mut n = names(&lib);
@@ -625,6 +694,172 @@ mod tests {
         assert_eq!(n, vec!["A", "B"]);
         lib.add(input("C", "c@x.test")).unwrap();
         assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
+    }
+
+    /// Names of the `contacts.damaged-*.json` copies in `dir`, sorted.
+    fn damaged_copies(dir: &std::path::Path) -> Vec<String> {
+        let mut v: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("contacts.damaged-") && n.ends_with(".json"))
+            .collect();
+        v.sort();
+        v
+    }
+
+    fn backup_names(dir: &std::path::Path) -> Vec<String> {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::copy(dir.join(BACKUP_FILE), tmp.path().join(DATA_FILE)).unwrap();
+        file_names(tmp.path())
+    }
+
+    fn assert_damaged_restored(garbage: &[u8]) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        fs::write(dir.path().join(DATA_FILE), garbage).unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamagedRestored));
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+        // The main file holds memory again, straight away.
+        let storage::LoadOutcome::Loaded(book) = storage::load(dir.path()).unwrap() else {
+            panic!("main file should be readable again")
+        };
+        assert_eq!(book.contacts.len(), 2);
+        // The damaged file is kept beside it, byte for byte.
+        let copies = damaged_copies(dir.path());
+        assert_eq!(copies.len(), 1, "{copies:?}");
+        assert_eq!(fs::read(dir.path().join(&copies[0])).unwrap(), garbage);
+        // The backup was not touched (still A only).
+        assert_eq!(backup_names(dir.path()), vec!["A"]);
+        // Reported once.
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), None);
+    }
+
+    #[test]
+    fn damaged_main_is_kept_aside_and_memory_saved_again_immediately() {
+        assert_damaged_restored(b"{ broken by a sync client");
+    }
+
+    #[test]
+    fn empty_main_is_kept_aside_and_memory_saved_again_immediately() {
+        assert_damaged_restored(b"");
+    }
+
+    #[test]
+    fn damaged_main_then_quit_and_reopen_keeps_every_contact() {
+        // The reproduction: memory [A,B], main damaged, .bak = [A].
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        fs::write(dir.path().join(DATA_FILE), b"\x00\x00garbage").unwrap();
+        lib.refresh_if_changed().unwrap();
+        drop(lib);
+        let (lib, notice) = open(dir.path());
+        assert_eq!(notice, None, "not opened from the older backup");
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn damaged_copy_name_never_overwrites_an_existing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let stamp = "20261201T101500Z";
+        let first = dir.path().join(format!("contacts.damaged-{stamp}.json"));
+        fs::write(&first, b"older damaged copy").unwrap();
+        fs::write(dir.path().join(DATA_FILE), b"new garbage").unwrap();
+        let aside = storage::set_aside_damaged(dir.path(), stamp).unwrap();
+        assert_eq!(
+            aside.file_name().unwrap().to_string_lossy(),
+            format!("contacts.damaged-{stamp}-2.json")
+        );
+        assert_eq!(fs::read(&first).unwrap(), b"older damaged copy");
+        assert_eq!(fs::read(&aside).unwrap(), b"new garbage");
+        assert!(!dir.path().join(DATA_FILE).exists());
+        // A third one gets the next number.
+        fs::write(dir.path().join(DATA_FILE), b"third").unwrap();
+        let third = storage::set_aside_damaged(dir.path(), stamp).unwrap();
+        assert!(third.ends_with(format!("contacts.damaged-{stamp}-3.json")));
+        assert_eq!(fs::read(&aside).unwrap(), b"new garbage");
+    }
+
+    #[test]
+    fn damaged_main_with_a_failing_save_keeps_memory_and_files_as_they_were() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        let m = dir.path().join(DATA_FILE);
+        fs::write(&m, b"{ broken").unwrap();
+        let blocker = block_saves(dir.path());
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamaged));
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+        // Nothing written: the damaged file is back in place, no copy left.
+        assert_eq!(fs::read(&m).unwrap(), b"{ broken");
+        assert!(damaged_copies(dir.path()).is_empty());
+        assert_eq!(backup_names(dir.path()), vec!["A"]);
+        // Reported once, never a hard error, and no retry for the same file.
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), None);
+        assert!(damaged_copies(dir.path()).is_empty());
+        fs::remove_dir(&blocker).unwrap();
+        lib.add(input("C", "c@x.test")).unwrap();
+        assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn damaged_main_in_a_read_only_folder_keeps_memory_and_reports_damaged() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        let m = dir.path().join(DATA_FILE);
+        fs::write(&m, b"{ broken").unwrap();
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o555)).unwrap();
+        if fs::write(dir.path().join("probe"), "x").is_ok() {
+            let _ = fs::remove_file(dir.path().join("probe"));
+            fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
+            eprintln!("skipping read-only damaged test: permissions not enforced (root?)");
+            return;
+        }
+        let first = lib.refresh_if_changed();
+        let notice = lib.take_notice();
+        let second = lib.refresh_if_changed();
+        let again = lib.take_notice();
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(first.is_ok() && second.is_ok());
+        assert_eq!(notice, Some(Notice::DataFileDamaged));
+        assert_eq!(again, None);
+        assert_eq!(fs::read(&m).unwrap(), b"{ broken");
+        assert!(damaged_copies(dir.path()).is_empty());
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn newer_schema_main_is_never_moved_or_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        let m = dir.path().join(DATA_FILE);
+        let newer = br#"{"schema_version": 99, "contacts": [], "future": true}"#;
+        fs::write(&m, newer).unwrap();
+        let err = lib.refresh_if_changed().err().unwrap();
+        assert_eq!(err.code(), "unsupported_version");
+        assert_eq!(lib.take_notice(), None);
+        assert_eq!(fs::read(&m).unwrap(), newer);
+        assert!(damaged_copies(dir.path()).is_empty());
+        assert_eq!(backup_names(dir.path()), vec!["A"]);
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+        assert!(lib.add(input("C", "c@x.test")).is_err());
+        assert_eq!(fs::read(&m).unwrap(), newer);
+    }
+
+    #[test]
+    fn corrupt_main_on_a_fresh_open_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(seed_two(dir.path()));
+        fs::write(dir.path().join(DATA_FILE), b"{ broken").unwrap();
+        let (lib, notice) = open(dir.path());
+        assert_eq!(notice, Some(Notice::RecoveredFromBackup));
+        assert_eq!(names(&lib), vec!["A"]);
+        assert_eq!(fs::read(dir.path().join(DATA_FILE)).unwrap(), b"{ broken");
+        assert!(damaged_copies(dir.path()).is_empty());
     }
 
     #[test]
@@ -702,9 +937,14 @@ mod tests {
             Notice::DataFileMissing,
             Notice::DataFileDamaged,
             Notice::DataFileRestored,
+            Notice::DataFileDamagedRestored,
         ] {
             assert_eq!(serde_json::to_value(n).unwrap(), n.code());
         }
+        assert_eq!(
+            Notice::DataFileDamagedRestored.code(),
+            "data_file_damaged_restored"
+        );
         assert_eq!(Notice::DataFileMissing.code(), "data_file_missing");
         assert_eq!(Notice::DataFileRestored.code(), "data_file_restored");
     }
