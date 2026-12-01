@@ -3,7 +3,7 @@ name: Release
 # Runs only when a version tag is pushed. Builds run with a READ-ONLY token and
 # no caches; a single `publish` job (gated by the `release` environment, which
 # the owner configures with a required reviewer) creates the DRAFT release,
-# uploads the installers plus SHA256SUMS.txt. Publishing the draft is manual.
+# uploads the installer plus SHA256SUMS.txt. Publishing the draft is manual.
 on:
   push:
     tags: ["v*"]
@@ -45,6 +45,10 @@ jobs:
       contents: read
     strategy:
       fail-fast: true
+      # macOS is disabled for 1.0.0: untested. To re-enable: restore the macos-*
+      # matrix entries and the dmg checks from commit fc35783
+      # (`git show fc35783:.github/workflows/release.yml`), after the macOS
+      # installers have been tested.
       matrix:
         include:
           - name: windows-x64
@@ -52,16 +56,6 @@ jobs:
             target: x86_64-pc-windows-msvc
             args: --target x86_64-pc-windows-msvc --bundles nsis -- --locked
             files: nsis/*-setup.exe
-          - name: macos-aarch64
-            os: macos-latest
-            target: aarch64-apple-darwin
-            args: --target aarch64-apple-darwin --bundles dmg -- --locked
-            files: dmg/*.dmg
-          - name: macos-x86_64
-            os: macos-latest
-            target: x86_64-apple-darwin
-            args: --target x86_64-apple-darwin --bundles dmg -- --locked
-            files: dmg/*.dmg
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,15 +111,13 @@ jobs:
           # them), so SHA256SUMS.txt matches the names users download.
           for f in *' '*; do mv -- "$f" "${f// /-}"; done
           exe=(*_"${version}"_x64-setup.exe)
-          arm=(*_"${version}"_aarch64.dmg)
-          x64=(*_"${version}"_x64.dmg)
           all=(*)
-          if [ ${#exe[@]} -ne 1 ] || [ ${#arm[@]} -ne 1 ] || [ ${#x64[@]} -ne 1 ] || [ ${#all[@]} -ne 3 ]; then
-            echo "::error::Expected exactly 1 x64 setup.exe and 2 dmg (aarch64, x64) for version $version."
+          if [ ${#exe[@]} -ne 1 ] || [ ${#all[@]} -ne 1 ]; then
+            echo "::error::Expected exactly 1 x64 setup.exe (and no other file) for version $version."
             ls -la
             exit 1
           fi
-          sha256sum -- "${exe[0]}" "${arm[0]}" "${x64[0]}" > SHA256SUMS.txt
+          sha256sum -- "${exe[0]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Create draft release
         env:
@@ -141,10 +133,12 @@ jobs:
             exit 1
           fi
           {
-            echo "Unsigned build: these installers are not code-signed, so Windows SmartScreen and macOS Gatekeeper will warn on first launch. See the [user guide]($SERVER/$GH_REPO/blob/$TAG/docs/user-guide.md) for how to install and open the app."
+            echo "Windows only: this release contains the Windows installer. macOS installers are not part of this release because they have not been tested yet."
+            echo
+            echo "Unsigned build: the installer is not code-signed, so Windows SmartScreen will warn on first launch. See the [user guide]($SERVER/$GH_REPO/blob/$TAG/docs/user-guide.md) for how to install and open the app."
             echo
             echo "Verify your download against \`SHA256SUMS.txt\` (see \"Verify your download\" in the user guide). Only files from $SERVER/$GH_REPO/releases are official."
           } > notes.md
           gh release create "$TAG" --draft --verify-tag \
             --title "Contact Tray $TAG" --notes-file notes.md \
-            assets/*.exe assets/*.dmg assets/SHA256SUMS.txt
+            assets/*.exe assets/SHA256SUMS.txt
