@@ -269,6 +269,21 @@ describe("form: duplicate contact", () => {
     expect(app.querySelector(".notice")?.textContent).toBe("This contact already exists");
   });
 
+  it("a change refused while the damaged data file cannot be repaired shows its message and keeps the form", async () => {
+    const { app, ctrl } = await boot();
+    ctrl.ctx.go({ name: "form" });
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "add_contact") throw "data_file_repair_failed";
+      return [];
+    });
+    const inputs = app.querySelectorAll<HTMLInputElement>("form input");
+    inputs[0].value = "Somchai Test";
+    app.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await vi.waitFor(() => expect(app.querySelector(".error")?.textContent).toContain("could not be repaired yet"));
+    expect(app.querySelector(".error")?.textContent).toContain("Change data folder");
+    expect(app.querySelector<HTMLInputElement>("form input")!.value).toBe("Somchai Test");
+  });
+
   it("blocks submit on an invalid email without calling the backend", async () => {
     const { app, ctrl } = await boot();
     ctrl.ctx.go({ name: "form" });

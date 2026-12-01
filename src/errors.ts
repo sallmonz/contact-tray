@@ -30,6 +30,7 @@ export const KNOWN_ERRORS = [
   "target_has_data",
   "window_error",
   "inside_app_folder",
+  "data_file_repair_failed",
 ] as const;
 
 export function errorKey(code: string): string {

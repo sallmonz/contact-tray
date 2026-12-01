@@ -75,6 +75,9 @@ describe("setup reasons", () => {
     expect(NOTICE_CODES).toContain("data_file_restored");
     expect(noticeKey("data_file_restored")).toBe("notice.data_file_restored");
     expect(NOTICE_CODES).toContain("data_file_damaged_restored");
+    expect(errorKey("data_file_repair_failed")).toBe("err.data_file_repair_failed");
+    expect(DICT["err.data_file_repair_failed"]?.th).toContain("เปลี่ยนโฟลเดอร์ข้อมูล");
+    expect(DICT["err.data_file_repair_failed"]?.en).toContain("Change data folder");
     expect(noticeKey("data_file_damaged_restored")).toBe("notice.data_file_damaged_restored");
     expect(DICT["notice.data_file_damaged_restored"]?.th).toContain("contacts.damaged-");
     expect(DICT["notice.data_file_damaged_restored"]?.en).toContain("contacts.damaged-");

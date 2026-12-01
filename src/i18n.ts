@@ -166,6 +166,10 @@ export const DICT: Record<string, Entry> = {
     th: "อ่านหรือเขียนไฟล์ไม่สำเร็จ ถ้าเพิ่งตั้งค่าครั้งแรก ลองเพิ่มรายชื่อหนึ่งคนก่อนแล้วค่อยลองใหม่",
     en: "Could not read or write the file. If you just finished setup, add one contact first and try again.",
   },
+  "err.data_file_repair_failed": {
+    th: "ไฟล์ข้อมูลเสียหายและยังซ่อมไม่ได้ จึงยังไม่ได้บันทึกการเปลี่ยนแปลงนี้ รายชื่อของคุณยังอยู่ในโปรแกรมครบ อย่าเพิ่งปิดโปรแกรม ตรวจดูว่าไม่มีโปรแกรมอื่น (โปรแกรมซิงก์ โปรแกรมป้องกันไวรัส) ใช้โฟลเดอร์นี้อยู่แล้วลองอีกครั้ง หรือใช้ “เปลี่ยนโฟลเดอร์ข้อมูล” ในตั้งค่าเพื่อบันทึกทั้งหมดลงโฟลเดอร์ใหม่",
+    en: "Your data file is damaged and could not be repaired yet, so this change was not saved. Your contacts are still here in the app — do not close it. Make sure no other program (sync app, antivirus) is holding the folder and try again, or use Change data folder in Settings to save everything to a new folder.",
+  },
   "err.config_save_failed": { th: "บันทึกการตั้งค่าไม่สำเร็จ", en: "Could not save the settings." },
   "err.hotkey_unavailable": {
     th: "ใช้ปุ่มลัดนี้ไม่ได้ (รูปแบบไม่ถูกต้องหรือมีโปรแกรมอื่นใช้อยู่)",
