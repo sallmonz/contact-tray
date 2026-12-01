@@ -95,6 +95,64 @@ fn app_folders(app: &AppHandle) -> Vec<PathBuf> {
     v
 }
 
+/// True when the open library already serves `configured`: it must then be
+/// refreshed, never re-opened. Re-opening reads the folder again and replaces
+/// memory, which loses contacts when the data file was removed or damaged
+/// outside the app (memory is the newest copy then).
+fn reuse_library(open_dir: Option<&Path>, configured: &Path) -> bool {
+    open_dir == Some(configured)
+}
+
+/// If `slot` holds the library for `dir`, refresh it in place and return the
+/// refresh result and its notice. Memory stays whatever the result. `None`
+/// when a library for `dir` must be opened instead.
+fn refresh_same_folder(
+    slot: &mut Option<Library>,
+    dir: &Path,
+) -> Option<(Result<(), LibraryError>, Option<Notice>)> {
+    let lib = slot
+        .as_mut()
+        .filter(|l| reuse_library(Some(l.dir()), dir))?;
+    let result = lib.refresh_if_changed();
+    Some((result, lib.take_notice()))
+}
+
+/// Bring the library slot up to date for the configured folder `dir`, for
+/// `get_app_state`. Returns the setup reason (folder unusable right now) and
+/// a notice to show.
+///
+/// - Same folder already open: refresh only. On an error (folder unplugged,
+///   damaged file) the library stays in memory, so "Try again" recovers it
+///   by refreshing once the folder is back.
+/// - No library, or one for another folder: check and open the folder; on
+///   failure the slot is emptied (a library for another folder must not be
+///   written to).
+fn sync_library(slot: &mut Option<Library>, dir: &Path) -> (Option<&'static str>, Option<Notice>) {
+    if let Some((result, notice)) = refresh_same_folder(slot, dir) {
+        return (
+            result.err().map(|e| setup_reason_for_open_error(&e)),
+            notice,
+        );
+    }
+    // A folder without a data file yet is fine: it opens as a fresh book.
+    let check = check_data_dir(dir, DirChoice::UseExisting);
+    let opened = if matches!(check, DirCheck::Ready | DirCheck::NoDataFile) {
+        Library::open(dir.to_path_buf()).map_err(|e| setup_reason_for_open_error(&e))
+    } else {
+        Err(setup_reason_for_check(check))
+    };
+    match opened {
+        Ok((lib, notice)) => {
+            *slot = Some(lib);
+            (None, notice)
+        }
+        Err(reason) => {
+            *slot = None;
+            (Some(reason), None)
+        }
+    }
+}
+
 fn emit_notice(app: &AppHandle, notice: Option<Notice>) {
     if let Some(n) = notice {
         let _ = app.emit(DATA_NOTICE_EVENT, n.code());
@@ -130,25 +188,12 @@ pub fn get_app_state(app: AppHandle, state: State<'_, SharedState>) -> Result<Ap
     let settings = lock(&state.config).clone();
     let mut notice = None;
     let mut setup_reason = None;
-    if let Some(dir) = settings.data_dir.clone() {
-        // A folder without a data file yet is fine: it opens as a fresh book.
-        let check = check_data_dir(&dir, DirChoice::UseExisting);
-        if matches!(check, DirCheck::Ready | DirCheck::NoDataFile) {
-            match Library::open(dir) {
-                Ok((lib, n)) => {
-                    *lock(&state.library) = Some(lib);
-                    notice = n.map(|n| n.code().to_string());
-                }
-                Err(e) => setup_reason = Some(setup_reason_for_open_error(&e)),
-            }
-        } else {
-            setup_reason = Some(setup_reason_for_check(check));
-        }
+    if let Some(dir) = settings.data_dir.as_deref() {
+        let (reason, n) = sync_library(&mut lock(&state.library), dir);
+        setup_reason = reason;
+        notice = n.map(|n| n.code().to_string());
     }
     let needs_setup = settings.data_dir.is_none() || setup_reason.is_some();
-    if needs_setup {
-        *lock(&state.library) = None;
-    }
     // A failed startup hotkey registration is reported once, if nothing else is pending.
     if notice.is_none() {
         notice = lock(&state.hotkey_error).take();
@@ -186,13 +231,29 @@ pub fn setup_data_dir(
     if !accept {
         return Ok(check);
     }
-    let (lib, notice) = Library::open(dir.clone()).map_err(lib_err)?;
     let mut cfg = lock(&state.config);
+    let mut slot = lock(&state.library);
+    // The folder that is already open (it was unplugged and is back, or was
+    // re-created with "Create new"): refresh, which writes memory back,
+    // instead of re-opening, which would replace memory with the disk state.
+    let (opened, notice) = match refresh_same_folder(&mut slot, &dir) {
+        Some((result, notice)) => {
+            emit_notice(&app, notice);
+            result.map_err(lib_err)?;
+            (None, None)
+        }
+        None => {
+            let (lib, notice) = Library::open(dir.clone()).map_err(lib_err)?;
+            (Some(lib), notice)
+        }
+    };
     let mut new_cfg = cfg.clone();
     new_cfg.data_dir = Some(dir);
     save_config(&state.config_dir, &new_cfg).map_err(|_| "config_save_failed".to_string())?;
     *cfg = new_cfg;
-    *lock(&state.library) = Some(lib);
+    if let Some(lib) = opened {
+        *slot = Some(lib);
+    }
     emit_notice(&app, notice);
     Ok(check)
 }
@@ -334,7 +395,7 @@ pub fn set_dialog_open(open: bool, state: State<'_, SharedState>) -> Result<(), 
 mod tests {
     use super::*;
     use contact_tray_core::model::BookError;
-    use contact_tray_core::storage::StorageError;
+    use contact_tray_core::storage::{StorageError, BACKUP_FILE, DATA_FILE};
 
     #[test]
     fn setup_reason_from_dir_check() {
@@ -380,6 +441,110 @@ mod tests {
         assert!(inside_any(&appdata, &bases));
         assert!(!inside_any(&d.path().join("Contact Tray Data"), &bases));
         assert!(!inside_any(d.path(), &bases));
+    }
+
+    fn contact(name: &str, email: &str) -> ContactInput {
+        ContactInput {
+            name: name.into(),
+            emails: vec![email.into()],
+            ..Default::default()
+        }
+    }
+
+    /// An open library for `dir` holding A and B (main has A+B, .bak has A).
+    fn open_two(dir: &Path) -> Option<Library> {
+        let (mut lib, _) = Library::open(dir.to_path_buf()).unwrap();
+        lib.add(contact("A", "a@x.test")).unwrap();
+        lib.add(contact("B", "b@x.test")).unwrap();
+        Some(lib)
+    }
+
+    fn names_in(slot: &Option<Library>) -> Vec<String> {
+        let mut n: Vec<String> = slot
+            .as_ref()
+            .expect("library must stay open")
+            .search("", 100)
+            .into_iter()
+            .map(|c| c.name)
+            .collect();
+        n.sort();
+        n
+    }
+
+    #[test]
+    fn reuse_library_only_for_the_same_open_folder() {
+        let a = Path::new("/data/a");
+        assert!(reuse_library(Some(a), a));
+        assert!(!reuse_library(Some(a), Path::new("/data/b")));
+        assert!(!reuse_library(None, a));
+    }
+
+    #[test]
+    fn app_state_with_both_files_gone_keeps_memory_instead_of_opening_empty() {
+        let d = tempfile::tempdir().unwrap();
+        let mut slot = open_two(d.path());
+        std::fs::remove_file(d.path().join(DATA_FILE)).unwrap();
+        std::fs::remove_file(d.path().join(BACKUP_FILE)).unwrap();
+        let (reason, notice) = sync_library(&mut slot, d.path());
+        assert_eq!(reason, None);
+        assert_eq!(notice, Some(Notice::DataFileRestored));
+        assert_eq!(names_in(&slot), vec!["A", "B"]);
+        // The next add keeps everybody.
+        slot.as_mut()
+            .unwrap()
+            .add(contact("C", "c@x.test"))
+            .unwrap();
+        let (reopened, _) = Library::open(d.path().to_path_buf()).unwrap();
+        assert_eq!(names_in(&Some(reopened)), vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn app_state_with_damaged_main_keeps_memory_not_backup() {
+        let d = tempfile::tempdir().unwrap();
+        let mut slot = open_two(d.path());
+        std::fs::write(d.path().join(DATA_FILE), b"{ broken").unwrap();
+        let (reason, notice) = sync_library(&mut slot, d.path());
+        assert_eq!(reason, None);
+        assert_eq!(notice, Some(Notice::DataFileDamaged));
+        assert_eq!(names_in(&slot), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn app_state_with_folder_gone_needs_setup_but_keeps_the_library_and_try_again_recovers() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("usb");
+        std::fs::create_dir(&dir).unwrap();
+        let mut slot = open_two(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let (reason, notice) = sync_library(&mut slot, &dir);
+        assert_eq!(reason, Some("missing"));
+        assert_eq!(notice, None);
+        assert_eq!(names_in(&slot), vec!["A", "B"]);
+        // "Try again" once the drive is back.
+        std::fs::create_dir(&dir).unwrap();
+        let (reason, notice) = sync_library(&mut slot, &dir);
+        assert_eq!(reason, None);
+        assert_eq!(notice, Some(Notice::DataFileRestored));
+        assert_eq!(names_in(&slot), vec!["A", "B"]);
+        assert!(dir.join(DATA_FILE).exists());
+    }
+
+    #[test]
+    fn app_state_opens_when_no_library_or_a_different_folder_is_open() {
+        let d = tempfile::tempdir().unwrap();
+        let (one, two) = (d.path().join("one"), d.path().join("two"));
+        std::fs::create_dir(&one).unwrap();
+        std::fs::create_dir(&two).unwrap();
+        drop(open_two(&two));
+        let mut slot = None;
+        assert_eq!(sync_library(&mut slot, &one), (None, None));
+        assert_eq!(slot.as_ref().map(Library::dir), Some(one.as_path()));
+        assert_eq!(sync_library(&mut slot, &two), (None, None));
+        assert_eq!(names_in(&slot), vec!["A", "B"]);
+        // A different, unusable folder: the other folder's library is not kept.
+        let gone = d.path().join("gone");
+        assert_eq!(sync_library(&mut slot, &gone), (Some("missing"), None));
+        assert!(slot.is_none());
     }
 
     #[test]
