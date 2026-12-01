@@ -133,6 +133,14 @@ describe("card view keys", () => {
     expect(deleteCalls().length).toBe(0);
   });
 
+  it("a held Enter on the focused Cancel is prevented and does not delete", () => {
+    key("Delete");
+    const ev = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+    btn("Cancel").dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true); // no native click on whatever gets focus next
+    expect(deleteCalls().length).toBe(0);
+  });
+
   it("Enter on the focused Yes button deletes exactly once", async () => {
     key("Delete");
     const yes = btn("Yes, delete");

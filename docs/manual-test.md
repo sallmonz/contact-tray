@@ -470,7 +470,7 @@ keyboard has no composition step, so it cannot test this.
 8. Edit again, put "not-an-email" in an email field and press Enter.
 9. Press Tab until "Cancel" has focus and press Enter.
 10. Edit again, hold Esc for about 2 seconds.
-11. In Name, switch to the Japanese IME, type "nihon" (an underlined candidate
+11. Edit again, in Name switch to the Japanese IME, type "nihon" (an underlined candidate
     appears), press Esc once, then type "nihon" again and press Enter to
     confirm the candidate.
 

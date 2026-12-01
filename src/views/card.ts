@@ -95,7 +95,11 @@ export function mountCard(
 
   const onKey = (ev: KeyboardEvent) => {
     if (ev.isComposing || ev.keyCode === 229 || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-    if (ev.key === "Enter" && ev.target === cancelBtn) return; // Enter on Cancel cancels (native click)
+    if (ev.key === "Enter" && ev.target === cancelBtn) {
+      // Enter on Cancel cancels (native click); a held Enter must not click what gets focus next.
+      if (ev.repeat) ev.preventDefault();
+      return;
+    }
     const handled = confirming()
       ? ["Escape", "Backspace", "Enter", "Delete"]
       : ["Escape", "Backspace", "Delete"];
