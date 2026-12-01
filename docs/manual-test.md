@@ -395,3 +395,21 @@ Expected: the messages say the app saved your contacts to the data file again
 damaged-file message mentions `contacts.damaged-`. The meaning matches the
 English messages.
 
+## 33. Damaged data file with no usable backup while the folder is busy
+(ไฟล์ข้อมูลเสียหาย ไม่มีไฟล์สำรอง และโฟลเดอร์ถูกใช้อยู่ แอปเก็บรายชื่อไว้และลองใหม่เอง ห้ามปิดแอป)
+1. Use a new data folder and add one contact "Somchai Test" (one save, so
+   there is no `contacts.json.bak`; delete it if there is one).
+2. Make the folder unwritable for your user (Properties, Security, Advanced:
+   deny "Create files / write data" on the folder only). Break `contacts.json`
+   in Notepad as an administrator.
+3. Open the window and type in the search box; then try to add a contact.
+4. Remove the deny entry; type in the search box again.
+5. Quit and start the app again.
+
+Expected: at step 3 a banner says the data file was replaced by a damaged copy
+and your contacts could not be saved yet, and not to quit; "Somchai Test" is
+still listed; adding shows an error; `contacts.json` still holds the broken
+text and no `contacts.damaged-…json` file appears. At step 4 the
+"saved your contacts to the data file again" banner appears, `contacts.json`
+has the contact and exactly one `contacts.damaged-…json` holds the broken text.
+After step 5 the contact is listed.
