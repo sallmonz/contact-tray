@@ -120,6 +120,43 @@ describe("card view keys", () => {
     expect(confirmShown()).toBe(false);
   });
 
+  const btn = (label: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === label)!;
+
+  it("Enter on the focused Cancel button cancels and does not delete", () => {
+    key("Delete");
+    const cancel = btn("Cancel");
+    const ev = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    cancel.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false); // the browser then clicks Cancel
+    cancel.click();
+    expect(confirmShown()).toBe(false);
+    expect(deleteCalls().length).toBe(0);
+  });
+
+  it("Enter on the focused Yes button deletes exactly once", async () => {
+    key("Delete");
+    const yes = btn("Yes, delete");
+    const ev = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    yes.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true); // no extra native click
+    await vi.waitFor(() => expect(ctx.go).toHaveBeenCalledWith({ name: "search" }));
+    expect(deleteCalls().length).toBe(1);
+  });
+
+  it("a held Esc or Backspace does not repeat", () => {
+    key("Escape", { repeat: true });
+    key("Backspace", { repeat: true });
+    expect(ctx.go).not.toHaveBeenCalled();
+    key("Delete");
+    key("Escape", { repeat: true });
+    expect(confirmShown()).toBe(true);
+  });
+
+  it("Esc during composition does nothing", () => {
+    key("Escape", { isComposing: true });
+    expect(ctx.go).not.toHaveBeenCalled();
+  });
+
   it("shows the key hints in the normal state", () => {
     expect(root.textContent).toContain("Backspace = back · Del = delete");
   });

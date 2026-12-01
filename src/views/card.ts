@@ -31,6 +31,7 @@ export function mountCard(
 
   const msg = el("div", { cls: "error", attrs: { role: "alert" } });
   const confirmRow = el("div", { cls: "confirm hidden" });
+  const cancelBtn = button(ctx.t("card.confirm_no"), () => showConfirm(false));
   const actions = el("div", { cls: "footer" });
 
   const hintNormal = el("div", { cls: "key-hints", text: ctx.t("card.key_hints") });
@@ -67,7 +68,7 @@ export function mountCard(
   };
   confirmRow.append(
     el("span", { text: ctx.t("card.confirm_delete") }),
-    button(ctx.t("card.confirm_no"), () => showConfirm(false)),
+    cancelBtn,
     button(ctx.t("card.confirm_yes"), () => void doDelete(), "danger"),
   );
   actions.append(
@@ -94,22 +95,20 @@ export function mountCard(
 
   const onKey = (ev: KeyboardEvent) => {
     if (ev.isComposing || ev.keyCode === 229 || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    if (ev.key === "Enter" && ev.target === cancelBtn) return; // Enter on Cancel cancels (native click)
+    const handled = confirming()
+      ? ["Escape", "Backspace", "Enter", "Delete"]
+      : ["Escape", "Backspace", "Delete"];
+    if (!handled.includes(ev.key)) return;
+    ev.preventDefault();
+    // A held key must not repeat: it could cascade (close the question, then leave the card)
+    // or confirm a delete it just opened.
+    if (ev.repeat) return;
     if (confirming()) {
-      if (ev.key === "Escape" || ev.key === "Backspace") {
-        ev.preventDefault();
-        showConfirm(false);
-      } else if (ev.key === "Enter" || ev.key === "Delete") {
-        // Always swallow Enter (a focused button would also click); a held key must not confirm.
-        ev.preventDefault();
-        if (!ev.repeat) void doDelete();
-      }
-    } else if (ev.key === "Escape" || ev.key === "Backspace") {
-      ev.preventDefault();
-      back();
-    } else if (ev.key === "Delete") {
-      ev.preventDefault();
-      if (!ev.repeat) showConfirm(true);
-    }
+      if (ev.key === "Escape" || ev.key === "Backspace") showConfirm(false);
+      else void doDelete();
+    } else if (ev.key === "Delete") showConfirm(true);
+    else back();
   };
   document.addEventListener("keydown", onKey);
   actions.querySelector<HTMLButtonElement>("button.primary")?.focus();

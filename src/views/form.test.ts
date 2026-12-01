@@ -94,13 +94,56 @@ describe("form keys", () => {
     expect(ctx.go).not.toHaveBeenCalled();
   });
 
-  it("Backspace outside a field cancels without saving", () => {
+  it("Backspace outside a field cancels an unchanged form without saving", () => {
+    inputs()[0].value = "";
     press(document.body, "Backspace");
     expect(ctx.go).toHaveBeenCalledWith({ name: "search" });
     expect(calls("add_contact").length).toBe(0);
   });
 
-  it("Backspace on a button cancels", () => {
+  it("Backspace outside a field ignores an edited form", () => {
+    inputs()[0].focus();
+    inputs()[0].value = "Bob"; // edited
+    (document.activeElement as HTMLElement).blur();
+    const ev = press(document.body, "Backspace");
+    expect(ctx.go).not.toHaveBeenCalled();
+    expect(ev.defaultPrevented).toBe(false);
+    expect(inputs()[0].value).toBe("Bob");
+  });
+
+  it("Backspace after removing a filled email on an existing contact does nothing", () => {
+    handle.dispose();
+    document.body.replaceChildren();
+    root = document.createElement("div");
+    document.body.appendChild(root);
+    ctx = makeCtx();
+    handle = mountForm(root, ctx, { ...existing, emails: ["a@x.example", "b@x.example"] });
+    root.querySelector<HTMLButtonElement>(".email-row button")!.click();
+    press(document.body, "Backspace");
+    expect(ctx.go).not.toHaveBeenCalled();
+  });
+
+  it("Esc cancels an edited form", () => {
+    inputs()[0].value = "Bob";
+    press(document.body, "Escape");
+    expect(ctx.go).toHaveBeenCalledTimes(1);
+  });
+
+  it("Esc while composing does not cancel", () => {
+    press(inputs()[0], "Escape", { isComposing: true });
+    press(inputs()[0], "Escape", { keyCode: 229 });
+    expect(ctx.go).not.toHaveBeenCalled();
+  });
+
+  it("a held Esc or Backspace does not repeat", () => {
+    inputs()[0].value = "";
+    press(document.body, "Escape", { repeat: true });
+    press(document.body, "Backspace", { repeat: true });
+    expect(ctx.go).not.toHaveBeenCalled();
+  });
+
+  it("Backspace on a button cancels an unchanged form", () => {
+    inputs()[0].value = "";
     press(root.querySelector("button")!, "Backspace");
     expect(ctx.go).toHaveBeenCalledTimes(1);
   });

@@ -129,19 +129,27 @@ export function mountForm(
       n instanceof HTMLTextAreaElement ||
       n instanceof HTMLSelectElement ||
       n.isContentEditable);
+  const snapshot = () =>
+    JSON.stringify([
+      name.input.value, nickname.input.value, company.input.value, jobTitle.input.value,
+      notes.input.value, emailInputs.map((i) => i.value),
+    ]);
+  const initial = snapshot();
   const onKey = (ev: KeyboardEvent) => {
+    // While composing, Esc/Enter belong to the input method (see search.ts).
+    if (ev.isComposing || ev.keyCode === 229) return;
     if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
-      cancel();
+      if (!ev.repeat) cancel();
     } else if (ev.key === "Backspace") {
-      // Only outside text fields: inside them Backspace deletes characters.
-      if (ev.isComposing || ev.keyCode === 229 || isEditable(ev.target)) return;
+      // Only outside text fields (inside them it deletes characters), only when nothing was
+      // edited (focus can land on the page after a click or "Remove"; never throw edits away),
+      // and not when held down.
+      if (isEditable(ev.target) || ev.repeat || snapshot() !== initial) return;
       ev.preventDefault();
       cancel();
     } else if (ev.key === "Enter" && !ev.shiftKey) {
-      // While composing, Enter confirms an IME candidate (see search.ts).
-      if (ev.isComposing || ev.keyCode === 229) return;
       const t = ev.target;
       const ok = t === document.body || t === form || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
       if (!ok || ev.repeat) {
