@@ -120,11 +120,35 @@ pub struct Library {
     memory_is_authoritative: bool,
     /// A `DataFileMissing` was reported and the file has not been written since.
     missing_reported: bool,
-    /// Fingerprint of a damaged data file that could not be set aside and
-    /// replaced from memory: not retried for that same file (no retry storm).
+    /// Fingerprint of a damaged data file whose repair failed: reported once;
+    /// with a usable backup it is not retried for that same file.
     damaged_failed_fp: Fingerprint,
     /// Set by `refresh_if_changed` (once per occurrence); see `take_notice`.
     pending: Option<Notice>,
+    /// Fault injection for tests only; the field does not exist in release
+    /// builds (`cfg(test)`), so it cannot change their behavior.
+    #[cfg(test)]
+    hooks: TestHooks,
+}
+
+/// Test-only fault injection points (see `Library::hooks`).
+#[cfg(test)]
+#[derive(Default)]
+struct TestHooks {
+    /// Make `put_back_damaged` fail (e.g. antivirus holding the new copy).
+    fail_put_back: bool,
+    /// Runs in `refresh_if_changed` between the fingerprint check and the read.
+    before_load: Option<fn(&Path)>,
+}
+
+/// Result of `Library::replace_damaged_file`.
+enum Repair {
+    /// Set aside and memory saved.
+    Done,
+    /// Nothing changed on disk (the damaged file is in place).
+    Failed,
+    /// Set aside but not saved, and putting it back failed: no main file.
+    MainMissing,
 }
 
 /// Load the book from `dir`; maps storage failures to library errors.
@@ -156,6 +180,8 @@ impl Library {
                 missing_reported: false,
                 damaged_failed_fp: None,
                 pending: None,
+                #[cfg(test)]
+                hooks: TestHooks::default(),
             },
             notice,
         ))
@@ -175,9 +201,11 @@ impl Library {
     /// `DataFileMissing` and it is retried on later refreshes and saves), and
     /// a data file replaced by a damaged one is set aside as
     /// `contacts.damaged-<UTC>.json` and memory saved in its place
-    /// (`DataFileDamagedRestored`; if that fails, memory is kept and, with a
-    /// valid backup, `DataFileDamaged`, else `Corrupt`). A newer-schema file
-    /// is never moved or overwritten (`unsupported_version`).
+    /// (`DataFileDamagedRestored`; if that fails, memory is kept,
+    /// `DataFileDamaged` is reported once and, without a usable backup, the
+    /// repair is retried on every refresh). Authoritative memory is never
+    /// replaced by an empty book. A newer-schema file is never moved or
+    /// overwritten (`unsupported_version`).
     /// Notices are recorded once per occurrence for `take_notice`.
     pub fn refresh_if_changed(&mut self) -> Result<(), LibraryError> {
         if !self.dir.is_dir() {
@@ -191,18 +219,21 @@ impl Library {
         if fp == self.last_fp {
             return Ok(());
         }
-        if self.memory_is_authoritative
-            && fp != self.damaged_failed_fp
-            && storage::main_is_damaged(&self.dir)
-        {
-            if self.replace_damaged_file() {
-                return Ok(());
-            }
-            // Could not set it aside or save: keep memory and fall back to the
-            // old handling below (DataFileDamaged with a valid backup, else Corrupt).
-            self.damaged_failed_fp = fp;
+        if self.memory_is_authoritative && storage::main_is_damaged(&self.dir) {
+            self.handle_damaged_file(fp);
+            return Ok(());
+        }
+        #[cfg(test)]
+        if let Some(hook) = self.hooks.before_load {
+            hook(&self.dir);
         }
         let (book, notice, from_file) = load_book(&self.dir)?;
+        if self.memory_is_authoritative && !from_file {
+            // The file vanished after the fingerprint check: never replace
+            // memory with an empty book; write memory back instead.
+            self.restore_missing_file();
+            return Ok(());
+        }
         self.last_fp = fp;
         if notice == Some(Notice::RecoveredFromBackup) && self.memory_is_authoritative {
             self.pending = Some(Notice::DataFileDamaged);
@@ -245,29 +276,75 @@ impl Library {
         }
     }
 
-    /// The data file is damaged while memory is authoritative: keep the
-    /// damaged file beside it as `contacts.damaged-<UTC>.json` and save memory
-    /// as the data file. The backup is not rotated (there is no main file at
-    /// save time). True on success; on failure the damaged file is put back
-    /// and nothing else changes.
-    fn replace_damaged_file(&mut self) -> bool {
+    /// The data file (fingerprint `fp`) is damaged while memory is
+    /// authoritative. Memory is always kept; never fails.
+    ///
+    /// - Try to set it aside and save memory (`replace_damaged_file`).
+    /// - With a usable backup, a failed attempt is reported once
+    ///   (`DataFileDamaged`) and not retried for this file; the next change
+    ///   writes over it (quitting would reopen the older backup, so the
+    ///   notice asks for a change).
+    /// - Without a usable backup, memory is the only good copy: the repair is
+    ///   retried on every refresh (each search, change or folder move) until
+    ///   it works, and `mutate` refuses to write over the damaged file. A
+    ///   failed attempt leaves no copy behind (the file is put back).
+    fn handle_damaged_file(&mut self, fp: Fingerprint) {
+        let backup_ok = storage::backup_is_usable(&self.dir);
+        let first_time = fp != self.damaged_failed_fp;
+        if first_time || !backup_ok {
+            match self.replace_damaged_file() {
+                Repair::Done => {
+                    self.damaged_failed_fp = None;
+                    return;
+                }
+                Repair::Failed => {}
+                Repair::MainMissing => {
+                    // Set aside, but neither saved nor put back: the main file
+                    // is gone now and the next refresh writes memory back
+                    // (`restore_missing_file`).
+                    if first_time {
+                        self.pending = Some(Notice::DataFileDamaged);
+                    }
+                    self.damaged_failed_fp = fp;
+                    return;
+                }
+            }
+        }
+        if first_time {
+            self.pending = Some(Notice::DataFileDamaged);
+        }
+        self.damaged_failed_fp = fp;
+        if backup_ok {
+            self.last_fp = fp;
+        }
+    }
+
+    /// Keep the damaged file beside it as `contacts.damaged-<UTC>.json` and
+    /// save memory as the data file. The backup is not rotated (there is no
+    /// main file at save time). If the save fails the damaged file is put
+    /// back; if that fails too the main file is left missing (`MainMissing`).
+    fn replace_damaged_file(&mut self) -> Repair {
         let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
         let Ok(aside) = storage::set_aside_damaged(&self.dir, &stamp) else {
-            return false;
+            return Repair::Failed;
         };
-        match storage::save(&self.dir, &self.book) {
-            Ok(()) => {
-                self.last_fp = fingerprint(&self.dir);
-                self.missing_reported = false;
-                self.pending = Some(Notice::DataFileDamagedRestored);
-                true
-            }
-            Err(_) => {
-                // If even this fails the main file stays missing and the next
-                // refresh writes memory back (`restore_missing_file`).
-                let _ = storage::put_back_damaged(&self.dir, &aside);
-                false
-            }
+        if storage::save(&self.dir, &self.book).is_ok() {
+            self.last_fp = fingerprint(&self.dir);
+            self.missing_reported = false;
+            self.pending = Some(Notice::DataFileDamagedRestored);
+            return Repair::Done;
+        }
+        #[cfg(test)]
+        let put_back = if self.hooks.fail_put_back {
+            Err(std::io::Error::other("injected put-back failure"))
+        } else {
+            storage::put_back_damaged(&self.dir, &aside)
+        };
+        #[cfg(not(test))]
+        let put_back = storage::put_back_damaged(&self.dir, &aside);
+        match put_back {
+            Ok(()) => Repair::Failed,
+            Err(_) => Repair::MainMissing,
         }
     }
 
@@ -331,6 +408,17 @@ impl Library {
         f: impl FnOnce(&mut Book) -> Result<T, BookError>,
     ) -> Result<T, LibraryError> {
         self.refresh_if_changed()?;
+        if self.memory_is_authoritative
+            && storage::main_is_damaged(&self.dir)
+            && !storage::backup_is_usable(&self.dir)
+        {
+            // The repair just failed and memory is the only good copy: do not
+            // write over the damaged file (the next refresh retries the repair).
+            return Err(StorageError::Io(std::io::Error::other(
+                "damaged data file could not be set aside",
+            ))
+            .into());
+        }
         let before = self.book.clone();
         let out = f(&mut self.book)?;
         if self.book == before {
@@ -861,6 +949,148 @@ mod tests {
         assert_eq!(fs::read(&m).unwrap(), b"{ broken");
         assert!(damaged_copies(dir.path()).is_empty());
         assert_eq!(sorted(&lib), vec!["A", "B"]);
+    }
+
+    /// A library holding A and B from a single save: there is no `.bak`.
+    fn seed_without_backup(dir: &std::path::Path) -> Library {
+        let mut book = Book::default();
+        for (id, name) in [("a", "A"), ("b", "B")] {
+            book.contacts.push(Contact {
+                id: id.into(),
+                name: name.into(),
+                ..Default::default()
+            });
+        }
+        storage::save(dir, &book).unwrap();
+        assert!(!dir.join(BACKUP_FILE).exists());
+        let (lib, notice) = open(dir);
+        assert_eq!(notice, None);
+        lib
+    }
+
+    #[test]
+    fn double_failure_never_empties_memory_or_writes_an_empty_file() {
+        // T1: set-aside works, save fails, putting the file back fails too.
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_without_backup(dir.path());
+        let m = dir.path().join(DATA_FILE);
+        fs::write(&m, b"{ broken").unwrap();
+        let blocker = block_saves(dir.path());
+        lib.hooks.fail_put_back = true;
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamaged));
+        assert_eq!(sorted(&lib), vec!["A", "B"], "memory must never be emptied");
+        assert!(!m.exists(), "no (empty) data file was written");
+        let copies = damaged_copies(dir.path());
+        assert_eq!(copies.len(), 1);
+        assert_eq!(fs::read(dir.path().join(&copies[0])).unwrap(), b"{ broken");
+        // Still blocked: refreshing keeps memory and writes nothing.
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+        assert!(!m.exists());
+        // The fault clears: the next refresh writes memory back.
+        lib.hooks.fail_put_back = false;
+        fs::remove_dir(&blocker).unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+        assert_eq!(damaged_copies(dir.path()), copies);
+        assert_eq!(fs::read(dir.path().join(&copies[0])).unwrap(), b"{ broken");
+        drop(lib);
+        assert_eq!(file_names(dir.path()), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn file_vanishing_between_check_and_read_never_replaces_memory_with_empty() {
+        // T2: the general guard against a Fresh book replacing authoritative memory.
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        // A valid external change makes the fingerprint differ...
+        let mut other = Book::default();
+        other.contacts.push(Contact {
+            id: "x".into(),
+            name: "X".into(),
+            ..Default::default()
+        });
+        storage::save(dir.path(), &other).unwrap();
+        // ...and both files vanish just before the read.
+        lib.hooks.before_load = Some(|d| {
+            fs::remove_file(d.join(DATA_FILE)).unwrap();
+            fs::remove_file(d.join(BACKUP_FILE)).unwrap();
+        });
+        lib.refresh_if_changed().unwrap();
+        lib.hooks.before_load = None;
+        assert_eq!(
+            sorted(&lib),
+            vec!["A", "B"],
+            "never replaced by an empty book"
+        );
+        // Memory is written back, never an empty file.
+        lib.refresh_if_changed().unwrap();
+        drop(lib);
+        assert_eq!(file_names(dir.path()), vec!["A", "B"]);
+    }
+
+    fn assert_no_backup_repair_retried(repair_by_add: bool) {
+        // T3: no `.bak`, saves blocked, garbage main.
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_without_backup(dir.path());
+        let m = dir.path().join(DATA_FILE);
+        fs::write(&m, b"garbage").unwrap();
+        let blocker = block_saves(dir.path());
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamaged));
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+        // Failed attempts leave no copy behind and never write over the file.
+        for _ in 0..3 {
+            lib.refresh_if_changed().unwrap();
+            assert!(lib.add(input("C", "c@x.test")).is_err());
+        }
+        assert_eq!(lib.take_notice(), None, "reported once");
+        assert!(damaged_copies(dir.path()).is_empty());
+        assert_eq!(fs::read(&m).unwrap(), b"garbage");
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+        fs::remove_dir(&blocker).unwrap();
+        if repair_by_add {
+            lib.add(input("C", "c@x.test")).unwrap();
+        } else {
+            lib.refresh_if_changed().unwrap();
+            assert_eq!(lib.take_notice(), Some(Notice::DataFileDamagedRestored));
+        }
+        let copies = damaged_copies(dir.path());
+        assert_eq!(copies.len(), 1, "{copies:?}");
+        assert_eq!(fs::read(dir.path().join(&copies[0])).unwrap(), b"garbage");
+        let want: Vec<&str> = if repair_by_add {
+            vec!["A", "B", "C"]
+        } else {
+            vec!["A", "B"]
+        };
+        drop(lib);
+        assert_eq!(file_names(dir.path()), want);
+    }
+
+    #[test]
+    fn no_backup_failed_repair_is_retried_by_the_next_refresh() {
+        assert_no_backup_repair_retried(false);
+    }
+
+    #[test]
+    fn no_backup_failed_repair_is_retried_by_the_next_add() {
+        assert_no_backup_repair_retried(true);
+    }
+
+    #[test]
+    fn no_backup_failed_repair_still_exports_every_contact() {
+        // T5 (core part): export works from memory in that state.
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        fs::create_dir(&src).unwrap();
+        let mut lib = seed_without_backup(&src);
+        fs::write(src.join(DATA_FILE), b"garbage").unwrap();
+        let _blocker = block_saves(&src);
+        lib.refresh_if_changed().unwrap();
+        let to = dir.path().join("to");
+        lib.export_to(&to).unwrap();
+        assert_eq!(file_names(&to), vec!["A", "B"]);
     }
 
     #[test]

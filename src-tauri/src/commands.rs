@@ -661,6 +661,26 @@ mod tests {
     }
 
     #[test]
+    fn move_with_a_damaged_file_no_backup_and_a_failed_repair_keeps_every_contact() {
+        // T5: no .bak, the repair cannot run (saves blocked in the old folder).
+        let d = tempfile::tempdir().unwrap();
+        let from = d.path().join("old");
+        std::fs::create_dir(&from).unwrap();
+        let (mut lib, _) = Library::open(from.clone()).unwrap();
+        lib.add(contact("A", "a@x.test")).unwrap();
+        assert!(!from.join(BACKUP_FILE).exists());
+        let mut slot = Some(lib);
+        std::fs::write(from.join(DATA_FILE), b"garbage").unwrap();
+        std::fs::create_dir(from.join("contacts.json.tmp")).unwrap();
+        let to = d.path().join("new");
+        let (moved, notices) = move_data(&mut slot, &from, &to);
+        assert_eq!(notices, vec![Notice::DataFileDamaged]);
+        assert_eq!(names_in(&Some(moved.unwrap())), vec!["A"]);
+        assert_eq!(folder_names(&to), vec!["A"]);
+        assert_eq!(std::fs::read(from.join(DATA_FILE)).unwrap(), b"garbage");
+    }
+
+    #[test]
     fn move_without_an_open_library_copies_the_files() {
         let d = tempfile::tempdir().unwrap();
         let from = d.path().join("old");

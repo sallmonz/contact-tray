@@ -142,6 +142,11 @@ pub fn main_is_damaged(dir: &Path) -> bool {
     }
 }
 
+/// True when `contacts.json.bak` exists and holds a valid book.
+pub fn backup_is_usable(dir: &Path) -> bool {
+    matches!(read_book(&dir.join(BACKUP_FILE)), Ok(Some(_)))
+}
+
 /// Upper bound on the numeric suffix tried for a damaged copy's name.
 const MAX_DAMAGED_SUFFIX: u32 = 1000;
 
