@@ -52,6 +52,10 @@ impl Notice {
 pub enum LibraryError {
     DataDirMissing,
     Corrupt,
+    /// A change was refused: the data file is damaged, no usable backup
+    /// exists, and it could not be set aside and replaced from memory yet.
+    /// Memory is kept; the repair is retried on the next refresh.
+    DamagedFileNotRepaired,
     Book(BookError),
     Storage(StorageError),
 }
@@ -62,6 +66,7 @@ impl LibraryError {
         match self {
             LibraryError::DataDirMissing => "data_dir_missing",
             LibraryError::Corrupt => "corrupt",
+            LibraryError::DamagedFileNotRepaired => "data_file_repair_failed",
             LibraryError::Book(BookError::Empty) => "empty",
             LibraryError::Book(BookError::NotFound(_)) => "not_found",
             LibraryError::Book(BookError::EmailTakenBy(_)) => "email_taken",
@@ -76,6 +81,12 @@ impl fmt::Display for LibraryError {
         match self {
             LibraryError::DataDirMissing => write!(f, "data folder is missing"),
             LibraryError::Corrupt => write!(f, "contacts file is corrupt and cannot be recovered"),
+            LibraryError::DamagedFileNotRepaired => {
+                write!(
+                    f,
+                    "damaged data file could not be repaired yet; change not saved"
+                )
+            }
             LibraryError::Book(e) => e.fmt(f),
             LibraryError::Storage(e) => e.fmt(f),
         }
@@ -217,7 +228,11 @@ impl Library {
             self.restore_missing_file();
             return Ok(());
         }
-        if fp == self.last_fp {
+        // A cached repair failure is honored only while a usable backup
+        // exists; otherwise every refresh (and so every change) retries.
+        let retry_repair =
+            fp.is_some() && fp == self.damaged_failed_fp && !storage::backup_is_usable(&self.dir);
+        if fp == self.last_fp && !retry_repair {
             return Ok(());
         }
         if self.memory_is_authoritative && storage::main_is_damaged(&self.dir) {
@@ -415,10 +430,7 @@ impl Library {
         {
             // The repair just failed and memory is the only good copy: do not
             // write over the damaged file (the next refresh retries the repair).
-            return Err(StorageError::Io(std::io::Error::other(
-                "damaged data file could not be set aside",
-            ))
-            .into());
+            return Err(LibraryError::DamagedFileNotRepaired);
         }
         let before = self.book.clone();
         let out = f(&mut self.book)?;
@@ -1079,6 +1091,87 @@ mod tests {
         assert_no_backup_repair_retried(true);
     }
 
+    fn assert_backup_lost_after_failed_repair_is_retried(repair_by_add: bool) {
+        // N1: failed repair while the backup was valid, then the backup goes.
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        let m = dir.path().join(DATA_FILE);
+        fs::write(&m, b"garbage").unwrap();
+        let blocker = block_saves(dir.path());
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamaged));
+        // The backup disappears while the folder is still blocked: the retry
+        // fails again, leaving no copy, and memory is kept.
+        fs::remove_file(dir.path().join(BACKUP_FILE)).unwrap();
+        for _ in 0..3 {
+            lib.refresh_if_changed().unwrap();
+            assert!(lib.add(input("C", "c@x.test")).is_err());
+        }
+        assert_eq!(lib.take_notice(), None, "reported once");
+        assert!(damaged_copies(dir.path()).is_empty());
+        assert_eq!(fs::read(&m).unwrap(), b"garbage");
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+        // The folder is free again: the next refresh or add repairs.
+        fs::remove_dir(&blocker).unwrap();
+        if repair_by_add {
+            lib.add(input("C", "c@x.test")).unwrap();
+        } else {
+            lib.refresh_if_changed().unwrap();
+            assert_eq!(lib.take_notice(), Some(Notice::DataFileDamagedRestored));
+        }
+        let copies = damaged_copies(dir.path());
+        assert_eq!(copies.len(), 1, "{copies:?}");
+        assert_eq!(fs::read(dir.path().join(&copies[0])).unwrap(), b"garbage");
+        let want: Vec<&str> = if repair_by_add {
+            vec!["A", "B", "C"]
+        } else {
+            vec!["A", "B"]
+        };
+        drop(lib);
+        assert_eq!(file_names(dir.path()), want);
+    }
+
+    #[test]
+    fn backup_lost_after_failed_repair_is_retried_by_the_next_refresh() {
+        assert_backup_lost_after_failed_repair_is_retried(false);
+    }
+
+    #[test]
+    fn backup_lost_after_failed_repair_is_retried_by_the_next_add() {
+        assert_backup_lost_after_failed_repair_is_retried(true);
+    }
+
+    #[test]
+    fn backup_damaged_after_failed_repair_is_retried() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        fs::write(dir.path().join(DATA_FILE), b"garbage").unwrap();
+        let blocker = block_saves(dir.path());
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamaged));
+        fs::write(dir.path().join(BACKUP_FILE), b"also broken").unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert!(damaged_copies(dir.path()).is_empty());
+        fs::remove_dir(&blocker).unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamagedRestored));
+        assert_eq!(damaged_copies(dir.path()).len(), 1);
+        drop(lib);
+        assert_eq!(file_names(dir.path()), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn refused_change_while_the_repair_fails_has_its_own_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_without_backup(dir.path());
+        fs::write(dir.path().join(DATA_FILE), b"garbage").unwrap();
+        let _blocker = block_saves(dir.path());
+        let err = lib.add(input("C", "c@x.test")).err().unwrap();
+        assert_eq!(err.code(), "data_file_repair_failed");
+        assert!(!err.to_string().is_empty());
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+    }
+
     #[test]
     fn no_backup_failed_repair_still_exports_every_contact() {
         // T5 (core part): export works from memory in that state.
@@ -1270,6 +1363,10 @@ mod tests {
         let cases: Vec<(LibraryError, &str)> = vec![
             (LibraryError::DataDirMissing, "data_dir_missing"),
             (LibraryError::Corrupt, "corrupt"),
+            (
+                LibraryError::DamagedFileNotRepaired,
+                "data_file_repair_failed",
+            ),
             (BookError::Empty.into(), "empty"),
             (BookError::NotFound("x".into()).into(), "not_found"),
             (BookError::EmailTakenBy("x".into()).into(), "email_taken"),

@@ -500,6 +500,21 @@ mod tests {
     }
 
     #[test]
+    fn refused_change_while_the_repair_fails_maps_to_its_own_code() {
+        assert_eq!(
+            lib_err(LibraryError::DamagedFileNotRepaired),
+            "data_file_repair_failed"
+        );
+        let d = tempfile::tempdir().unwrap();
+        let (mut lib, _) = Library::open(d.path().to_path_buf()).unwrap();
+        lib.add(contact("A", "a@x.test")).unwrap();
+        std::fs::write(d.path().join(DATA_FILE), b"garbage").unwrap();
+        std::fs::create_dir(d.path().join("contacts.json.tmp")).unwrap();
+        let err = lib.add(contact("B", "b@x.test")).err().unwrap();
+        assert_eq!(lib_err(err), "data_file_repair_failed");
+    }
+
+    #[test]
     fn inside_any_checks_every_base() {
         let d = tempfile::tempdir().unwrap();
         let install = d.path().join("Contact Tray");
