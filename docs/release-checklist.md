@@ -187,6 +187,10 @@ If a release you did not intend is published, or a published release may contain
 | A new dependency (for example an HTTP client such as `reqwest`, or a network/shell/opener Tauri plugin) slipping in unnoticed: CI fails unless the dependency is also added to `scripts/allowed-dependencies.txt` (owner-reviewed via CODEOWNERS). CI also fails on a changed CSP, shell/http/fs/updater or remote-URL permissions, and Tauri config overlays | Malicious code that uses only already-allowed dependencies or the Rust standard library (for example `std::net` to send `contacts.json` somewhere), or a malicious new *version* of an allowed crate. CI cannot see intent: read every Rust/TypeScript diff |
 | | A user downloading from somewhere other than the official Releases page |
 
+### Development builds are not releases
+
+The workflow `.github/workflows/dev-build.yml` ("Dev build", Actions tab) builds an unsigned Windows installer from pushes to `develop` (or a manual run) for testers. It uses a read-only token and no secrets, and it is not started by pull requests. Its artifacts are development builds, **not official releases**: they are unsigned, expire after 14 days, and are not published anywhere. Only https://github.com/sallmonz/contact-tray/releases is official; never point users to a Dev build artifact. Instructions for testers: [dev-setup.md](dev-setup.md).
+
 ### About the CI policy check
 
 `scripts/check-app-policy.py` (CI job `audit`) fails when:
