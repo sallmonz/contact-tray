@@ -75,8 +75,13 @@ export function mountForm(
     jobTitle.row,
     notes.row,
     error,
-    el("div", { cls: "footer" }, button(ctx.t("form.cancel"), cancel), save),
-    el("div", { cls: "key-hints", text: ctx.t("form.key_hints") }),
+    el(
+      "div",
+      { cls: "footer" },
+      el("span", { cls: "hint", text: ctx.t("form.key_hints") }),
+      button(ctx.t("form.cancel"), cancel),
+      save,
+    ),
   );
   root.append(form);
 

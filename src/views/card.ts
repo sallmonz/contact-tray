@@ -31,17 +31,14 @@ export function mountCard(
 
   const msg = el("div", { cls: "error", attrs: { role: "alert" } });
   const confirmRow = el("div", { cls: "confirm hidden" });
+  const confirmFooter = el("div", { cls: "footer" });
   const cancelBtn = button(ctx.t("card.confirm_no"), () => showConfirm(false));
   const actions = el("div", { cls: "footer" });
 
-  const hintNormal = el("div", { cls: "key-hints", text: ctx.t("card.key_hints") });
-  const hintConfirm = el("div", { cls: "key-hints hidden", text: ctx.t("card.confirm_hints") });
   const confirming = () => !confirmRow.classList.contains("hidden");
   const showConfirm = (on: boolean) => {
     confirmRow.classList.toggle("hidden", !on);
     actions.classList.toggle("hidden", on);
-    hintConfirm.classList.toggle("hidden", !on);
-    hintNormal.classList.toggle("hidden", on);
     // Enter confirms while asking, so focus the button that Enter would match.
     (on
       ? confirmRow.querySelector<HTMLButtonElement>("button.danger")
@@ -66,12 +63,14 @@ export function mountCard(
       showConfirm(false);
     }
   };
-  confirmRow.append(
-    el("span", { text: ctx.t("card.confirm_delete") }),
+  confirmFooter.append(
+    el("span", { cls: "hint", text: ctx.t("card.confirm_hints") }),
     cancelBtn,
     button(ctx.t("card.confirm_yes"), () => void doDelete(), "danger"),
   );
+  confirmRow.append(el("div", { cls: "confirm-question", text: ctx.t("card.confirm_delete") }), confirmFooter);
   actions.append(
+    el("span", { cls: "hint", text: ctx.t("card.key_hints") }),
     button(ctx.t("card.back"), back),
     button(ctx.t("card.delete"), () => showConfirm(true), "danger"),
     button(ctx.t("card.edit"), () => ctx.go({ name: "form", contact }), "primary"),
@@ -88,8 +87,6 @@ export function mountCard(
       msg,
       confirmRow,
       actions,
-      hintNormal,
-      hintConfirm,
     ),
   );
 

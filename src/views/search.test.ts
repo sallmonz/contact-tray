@@ -53,6 +53,12 @@ describe("search view", () => {
   });
   afterEach(() => handle.dispose());
 
+  it("footer markup: hint on the left, then Settings and Add in one .footer row", () => {
+    const footer = root.querySelector(".footer")!;
+    expect([...footer.children].map((c) => c.className || c.tagName)).toEqual(["hint", "BUTTON", "primary"]);
+    expect(footer.querySelector(".hint")!.parentElement).toBe(footer);
+  });
+
   it("focuses the input and searches as you type", async () => {
     expect(document.activeElement).toBe(root.querySelector("input"));
     type(root, "som");

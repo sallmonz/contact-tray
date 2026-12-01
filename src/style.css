@@ -52,6 +52,8 @@ input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px s
 .footer { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: auto; padding-top: 8px; }
 .footer.left { justify-content: flex-start; }
 .hint { color: var(--muted); font-size: 12px; margin-right: auto; }
+.footer .hint { flex: 1 1 auto; min-width: 0; }
+.footer button { flex: none; white-space: nowrap; }
 button { font: inherit; padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 button.danger { color: var(--danger); border-color: var(--danger); }
@@ -62,7 +64,7 @@ button.link { border: 0; color: var(--accent); padding: 2px 0; }
 .error { color: var(--danger); min-height: 1em; }
 .field { display: block; margin-bottom: 6px; }
 .field > span:first-child { display: block; color: var(--muted); font-size: 12px; }
-.form { display: flex; flex-direction: column; min-height: 100%; }
+.form { display: flex; flex: none; flex-direction: column; min-height: 100%; }
 .form h2 { margin-bottom: 4px; }
 .form .field { margin-bottom: 4px; }
 /* Card (detail) view: a value sits where the form has its input, so both align. */
@@ -70,13 +72,13 @@ button.link { border: 0; color: var(--accent); padding: 2px 0; }
 .value.empty { color: var(--muted); }
 .notes-value { white-space: pre-wrap; }
 .email-value { margin-bottom: 2px; }
-.key-hints { color: var(--muted); font-size: 12px; margin-top: 6px; }
 .email-row { display: flex; gap: 4px; align-items: center; margin-bottom: 2px; }
 .email-row button { padding: 2px 8px; }
 .field-error { color: var(--danger); font-size: 12px; }
 .option { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 .path { color: var(--muted); overflow-wrap: anywhere; margin: 6px 0; }
-.confirm { display: flex; gap: 8px; align-items: center; }
+.confirm { display: flex; flex-direction: column; margin-top: auto; }
+.confirm .footer { margin-top: 0; }
 /* Setup screen with an unusable configured folder (setup.ts). */
 .previous-dir, .suggested { margin: 4px 0; font-size: 13px; }
 .previous-dir .path, .suggested .path { margin: 0; }

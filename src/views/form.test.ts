@@ -163,4 +163,15 @@ describe("form keys", () => {
   it("shows the key hint line", () => {
     expect(root.textContent).toContain("Enter = save · Shift+Enter = new line in notes · Esc = cancel");
   });
+
+  it("hint, Cancel and Save share one footer row; no .key-hints block", () => {
+    const footer = root.querySelector(".footer")!;
+    expect(footer.querySelector(".hint")!.textContent).toContain("Enter = save");
+    expect([...footer.children].filter((c) => c.tagName === "BUTTON").map((b) => b.textContent)).toEqual([
+      "Cancel",
+      "Save",
+    ]);
+    expect(root.querySelectorAll(".footer").length).toBe(1);
+    expect(root.querySelector(".key-hints")).toBeNull();
+  });
 });
