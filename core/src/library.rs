@@ -4,7 +4,8 @@ use crate::storage::{self, LoadOutcome, StorageError, DATA_FILE};
 use serde::Serialize;
 use std::fmt;
 use std::fs;
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -13,8 +14,13 @@ pub enum Notice {
     /// The main file was unreadable; the backup was loaded instead.
     RecoveredFromBackup,
     /// The data file disappeared while the app was running (sync client,
-    /// manual tidy-up). Memory is kept; the next change writes it again.
+    /// manual tidy-up) and could not be written again right away (folder
+    /// locked, no permission). Memory is kept; the next successful save
+    /// (a change, or the next refresh) writes it again.
     DataFileMissing,
+    /// The data file disappeared while the app was running and was written
+    /// again from memory immediately. Nothing to do for the user.
+    DataFileRestored,
     /// The data file was replaced by a damaged one while the app was running
     /// and a valid backup exists. Memory (newer than the backup) is kept; the
     /// next change writes it over the damaged file.
@@ -28,6 +34,7 @@ impl Notice {
             Notice::RecoveredFromBackup => "recovered_from_backup",
             Notice::DataFileMissing => "data_file_missing",
             Notice::DataFileDamaged => "data_file_damaged",
+            Notice::DataFileRestored => "data_file_restored",
         }
     }
 }
@@ -89,22 +96,37 @@ fn fingerprint(dir: &std::path::Path) -> Fingerprint {
     Some((meta.modified().ok()?, meta.len()))
 }
 
+/// True only when the data file is known not to exist (not when it merely
+/// cannot be inspected right now).
+fn data_file_not_found(dir: &Path) -> bool {
+    matches!(fs::metadata(dir.join(DATA_FILE)), Err(e) if e.kind() == ErrorKind::NotFound)
+}
+
 pub struct Library {
     dir: PathBuf,
     book: Book,
     last_fp: Fingerprint,
+    /// True once memory came from a good data file (or backup) or was saved:
+    /// from then on memory is never replaced by an older copy and is written
+    /// back if the data file disappears. Never cleared.
+    memory_is_authoritative: bool,
+    /// A `DataFileMissing` was reported and the file has not been written since.
+    missing_reported: bool,
     /// Set by `refresh_if_changed` (once per occurrence); see `take_notice`.
     pending: Option<Notice>,
 }
 
 /// Load the book from `dir`; maps storage failures to library errors.
-fn load_book(dir: &std::path::Path) -> Result<(Book, Option<Notice>), LibraryError> {
+/// The flag is true when the book came from a file (main or backup), false
+/// for a fresh empty book.
+fn load_book(dir: &std::path::Path) -> Result<(Book, Option<Notice>, bool), LibraryError> {
     if !dir.is_dir() {
         return Err(LibraryError::DataDirMissing);
     }
     match storage::load(dir) {
-        Ok(LoadOutcome::Fresh(b) | LoadOutcome::Loaded(b)) => Ok((b, None)),
-        Ok(LoadOutcome::RecoveredFromBackup(b)) => Ok((b, Some(Notice::RecoveredFromBackup))),
+        Ok(LoadOutcome::Fresh(b)) => Ok((b, None, false)),
+        Ok(LoadOutcome::Loaded(b)) => Ok((b, None, true)),
+        Ok(LoadOutcome::RecoveredFromBackup(b)) => Ok((b, Some(Notice::RecoveredFromBackup), true)),
         Err(StorageError::Corrupt) => Err(LibraryError::Corrupt),
         Err(e) => Err(e.into()),
     }
@@ -113,51 +135,88 @@ fn load_book(dir: &std::path::Path) -> Result<(Book, Option<Notice>), LibraryErr
 impl Library {
     pub fn open(dir: PathBuf) -> Result<(Library, Option<Notice>), LibraryError> {
         let fp = fingerprint(&dir);
-        let (book, notice) = load_book(&dir)?;
+        let (book, notice, from_file) = load_book(&dir)?;
         Ok((
             Library {
                 dir,
                 book,
                 last_fp: fp,
+                memory_is_authoritative: from_file,
+                missing_reported: false,
                 pending: None,
             },
             notice,
         ))
     }
 
+    /// The data folder this library reads and writes.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// Reload from disk if the data file changed since we last saw it. On
     /// any error the in-memory book is left as it was.
     ///
-    /// Memory is never replaced by something older: if a data file we had
-    /// seen disappears, or is replaced by a damaged one while a valid backup
-    /// exists, memory is kept (it is at least as new as the backup) and the
-    /// next change writes it back. Such events are recorded once per
-    /// occurrence for `take_notice`.
+    /// Memory is never replaced by something older: once memory came from a
+    /// good file or was saved, a data file that disappears is written again
+    /// from memory at once (`DataFileRestored`; if that write fails,
+    /// `DataFileMissing` and it is retried on later refreshes and saves), and
+    /// a data file replaced by a damaged one while a valid backup exists
+    /// keeps memory (`DataFileDamaged`; the next change writes over it).
+    /// Notices are recorded once per occurrence for `take_notice`.
     pub fn refresh_if_changed(&mut self) -> Result<(), LibraryError> {
         if !self.dir.is_dir() {
             return Err(LibraryError::DataDirMissing);
         }
         let fp = fingerprint(&self.dir);
+        if fp.is_none() && self.memory_is_authoritative {
+            self.restore_missing_file();
+            return Ok(());
+        }
         if fp == self.last_fp {
             return Ok(());
         }
-        let seen_a_file = self.last_fp.is_some();
-        if fp.is_none() && seen_a_file {
-            self.last_fp = None;
-            self.pending = Some(Notice::DataFileMissing);
-            return Ok(());
-        }
-        let (book, notice) = load_book(&self.dir)?;
+        let (book, notice, from_file) = load_book(&self.dir)?;
         self.last_fp = fp;
-        if notice == Some(Notice::RecoveredFromBackup) && seen_a_file {
+        if notice == Some(Notice::RecoveredFromBackup) && self.memory_is_authoritative {
             self.pending = Some(Notice::DataFileDamaged);
             return Ok(());
         }
         self.book = book;
+        self.memory_is_authoritative |= from_file;
         if notice.is_some() {
             self.pending = notice;
         }
         Ok(())
+    }
+
+    /// The data file is gone (or cannot be seen) while memory is
+    /// authoritative: write memory back if it is really gone. Never fails:
+    /// on a failed write memory stays and the next refresh or change retries.
+    fn restore_missing_file(&mut self) {
+        if !data_file_not_found(&self.dir) {
+            // It exists but cannot be inspected right now: never write over it.
+            return;
+        }
+        let new_occurrence = self.last_fp.is_some();
+        match storage::save(&self.dir, &self.book) {
+            Ok(()) => {
+                self.last_fp = fingerprint(&self.dir);
+                // Silent when nothing was reported (e.g. opened from the backup
+                // because the main file was missing: that notice already went out).
+                if new_occurrence || self.missing_reported {
+                    self.pending = Some(Notice::DataFileRestored);
+                }
+                self.missing_reported = false;
+            }
+            Err(_) => {
+                self.last_fp = None;
+                if new_occurrence {
+                    self.pending = Some(Notice::DataFileMissing);
+                    self.missing_reported = true;
+                }
+            }
+        }
     }
 
     /// The notice recorded by the last refresh that produced one, if not yet taken.
@@ -199,6 +258,8 @@ impl Library {
         match storage::save(&self.dir, &self.book) {
             Ok(()) => {
                 self.last_fp = fingerprint(&self.dir);
+                self.memory_is_authoritative = true;
+                self.missing_reported = false;
                 Ok(out)
             }
             Err(e) => {
@@ -380,22 +441,38 @@ mod tests {
         n
     }
 
+    fn sorted(lib: &Library) -> Vec<String> {
+        let mut n = names(lib);
+        n.sort();
+        n
+    }
+
+    /// A directory squatting on the temp file name makes every save fail.
+    fn block_saves(dir: &std::path::Path) -> std::path::PathBuf {
+        let blocker = dir.join("contacts.json.tmp");
+        fs::create_dir(&blocker).unwrap();
+        blocker
+    }
+
     #[test]
-    fn both_files_removed_keeps_memory_and_next_add_rewrites_everything() {
+    fn both_files_removed_keeps_memory_and_saves_it_again_immediately() {
         let dir = tempfile::tempdir().unwrap();
         let mut lib = seed_two(dir.path());
         fs::remove_file(dir.path().join(DATA_FILE)).unwrap();
         fs::remove_file(dir.path().join(BACKUP_FILE)).unwrap();
         lib.refresh_if_changed().unwrap();
-        assert_eq!(lib.take_notice(), Some(Notice::DataFileMissing));
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileRestored));
+        assert!(
+            dir.path().join(DATA_FILE).exists(),
+            "re-saved without waiting for a change"
+        );
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
         // Reported once per occurrence.
         lib.refresh_if_changed().unwrap();
         assert_eq!(lib.take_notice(), None);
-        let mut n = names(&lib);
-        n.sort();
-        assert_eq!(n, vec!["A", "B"]);
-        lib.add(input("C", "c@x.test")).unwrap();
-        assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
+        // Quit and reopen without any change: everything is still there.
+        drop(lib);
+        assert_eq!(file_names(dir.path()), vec!["A", "B"]);
     }
 
     #[test]
@@ -405,10 +482,18 @@ mod tests {
         fs::remove_file(dir.path().join(DATA_FILE)).unwrap();
         assert!(dir.path().join(BACKUP_FILE).exists());
         lib.refresh_if_changed().unwrap();
-        assert_eq!(lib.take_notice(), Some(Notice::DataFileMissing));
-        let mut n = names(&lib);
-        n.sort();
-        assert_eq!(n, vec!["A", "B"], "memory must not revert to the backup");
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileRestored));
+        assert_eq!(
+            sorted(&lib),
+            vec!["A", "B"],
+            "memory must not revert to the backup"
+        );
+        // The main file is written again right away, from memory.
+        let main = storage::load(dir.path()).unwrap();
+        let storage::LoadOutcome::Loaded(book) = main else {
+            panic!("main file should be back")
+        };
+        assert_eq!(book.contacts.len(), 2);
         lib.add(input("C", "c@x.test")).unwrap();
         assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
     }
@@ -419,8 +504,102 @@ mod tests {
         let mut lib = seed_two(dir.path());
         fs::remove_file(dir.path().join(DATA_FILE)).unwrap();
         lib.add(input("C", "c@x.test")).unwrap();
-        assert_eq!(lib.take_notice(), Some(Notice::DataFileMissing));
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileRestored));
         assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn failed_resave_keeps_memory_reports_missing_and_a_later_add_saves_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        fs::remove_file(dir.path().join(DATA_FILE)).unwrap();
+        fs::remove_file(dir.path().join(BACKUP_FILE)).unwrap();
+        let blocker = block_saves(dir.path());
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileMissing));
+        assert!(!dir.path().join(DATA_FILE).exists());
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+        // Reported once, and refreshing never turns into a hard error.
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), None);
+        assert_eq!(lib.search("", 10).len(), 2);
+        fs::remove_dir(&blocker).unwrap();
+        lib.add(input("C", "c@x.test")).unwrap();
+        assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn failed_resave_is_retried_on_a_later_refresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        fs::remove_file(dir.path().join(DATA_FILE)).unwrap();
+        fs::remove_file(dir.path().join(BACKUP_FILE)).unwrap();
+        let blocker = block_saves(dir.path());
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileMissing));
+        fs::remove_dir(&blocker).unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileRestored));
+        drop(lib);
+        assert_eq!(file_names(dir.path()), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn deleted_then_damaged_file_keeps_memory_and_never_uses_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = seed_two(dir.path());
+        let blocker = block_saves(dir.path());
+        fs::remove_file(dir.path().join(DATA_FILE)).unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileMissing));
+        fs::remove_dir(&blocker).unwrap();
+        // A sync client puts back a damaged file; the backup (A only) is valid.
+        fs::write(dir.path().join(DATA_FILE), b"{ broken by a sync client").unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileDamaged));
+        assert_eq!(
+            sorted(&lib),
+            vec!["A", "B"],
+            "memory must not revert to the backup"
+        );
+        lib.add(input("C", "c@x.test")).unwrap();
+        assert_eq!(file_names(dir.path()), vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn removed_folder_is_data_dir_missing_and_memory_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data");
+        fs::create_dir(&path).unwrap();
+        let mut lib = seed_two(&path);
+        fs::remove_dir_all(&path).unwrap();
+        assert!(matches!(
+            lib.refresh_if_changed(),
+            Err(LibraryError::DataDirMissing)
+        ));
+        assert_eq!(sorted(&lib), vec!["A", "B"]);
+        assert!(
+            !path.exists(),
+            "nothing is written while the folder is gone"
+        );
+        // The folder comes back (USB drive plugged in again): memory is saved.
+        fs::create_dir(&path).unwrap();
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), Some(Notice::DataFileRestored));
+        assert_eq!(file_names(&path), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn opened_from_backup_with_main_missing_writes_main_without_a_second_notice() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(seed_two(dir.path()));
+        fs::remove_file(dir.path().join(DATA_FILE)).unwrap();
+        let (mut lib, notice) = open(dir.path());
+        assert_eq!(notice, Some(Notice::RecoveredFromBackup));
+        lib.refresh_if_changed().unwrap();
+        assert_eq!(lib.take_notice(), None);
+        assert!(dir.path().join(DATA_FILE).exists());
+        assert_eq!(names(&lib), vec!["A"]);
     }
 
     #[test]
@@ -522,9 +701,11 @@ mod tests {
             Notice::RecoveredFromBackup,
             Notice::DataFileMissing,
             Notice::DataFileDamaged,
+            Notice::DataFileRestored,
         ] {
             assert_eq!(serde_json::to_value(n).unwrap(), n.code());
         }
         assert_eq!(Notice::DataFileMissing.code(), "data_file_missing");
+        assert_eq!(Notice::DataFileRestored.code(), "data_file_restored");
     }
 }
