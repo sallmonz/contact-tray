@@ -151,7 +151,7 @@ You can choose a folder inside OneDrive or Dropbox as your data folder, which is
 - **Warning: do not have the app open on two computers at the same time with a shared folder.** If both change the contacts, the last save wins and the other computer's changes can be lost.
 - Let the sync finish before you open the app on another computer.
 - The app notices when the data file was changed from outside and reloads it the next time you search or make a change.
-- If the data file disappears while the app is open (for example deleted by a sync app), the app keeps your contacts, writes the file again from memory right away and shows a message. If the file is replaced by a damaged copy, the app keeps your contacts and saves them over it with your next change (see section 7).
+- If the data file disappears while the app is open (for example deleted by a sync app), the app keeps your contacts, writes the file again from memory right away and shows a message. If the file is replaced by a damaged copy, the app keeps the damaged file beside it as `contacts.damaged-<date and time>.json`, saves your contacts from memory as the data file again right away and shows a message (see section 7).
 
 ## 6. Settings
 
@@ -161,7 +161,7 @@ Open Settings with the **Settings** button in the search window, or from the rig
 - **Prefill an email from the clipboard when opened**: on by default. When on, an email address on the clipboard is placed in the search box each time you open the window.
 - **Start automatically at login**: off by default. Turn it on if you want the app to start when you sign in.
 - **Language**: **System** (follow the computer), **ไทย** or **English**.
-- **Data folder** and **Change data folder…**: shows where your data is. The button lets you pick another folder; the app copies your data into it and keeps the old folder (it does not delete anything). The new folder must not already contain Contact Tray data; otherwise you will see **The target folder already contains data. Choose an empty folder.** When done you will see **Data copied to the new folder (the old folder was not deleted).**
+- **Data folder** and **Change data folder…**: shows where your data is. The button lets you pick another folder; the app saves your current contacts from its memory into it (so a damaged or missing data file in the old folder does not matter) and keeps the old folder (it does not delete anything). The new folder must not already contain Contact Tray data; otherwise you will see **The target folder already contains data. Choose an empty folder.** If the old folder cannot be used right now (for example it is on a drive that is not connected, or its data file was saved by a newer version of the app), nothing is changed and a message tells you why. When done you will see **Your contacts were saved to the new folder (the old folder was not deleted).**
 
 Click **Save** to apply the shortcut, clipboard, start-at-login and language choices (you will see **Settings saved.**). **Back** returns without saving those changes. Changing the data folder happens immediately when you pick a folder.
 
@@ -188,7 +188,9 @@ Something (often a sync app, or tidying up the folder) deleted `contacts.json` w
 - **The data file was removed outside the app. The app has saved your contacts again from memory; no action is needed.** The file has already been written again with all your contacts. If this keeps happening, check whether a sync app is deleting the file.
 - **The data file was removed outside the app. Your contacts are still here in the app; they will be saved to the file again on your next change.** The app could not write the file right away (for example the folder is locked or read-only for a moment). Nothing is lost: it tries again the next time you search, and adding or editing any contact writes the file with all your contacts. Keep the app open until that has worked.
 
-If you see **The data file was replaced by a damaged copy outside the app**, your contacts are also still in the app: your next change saves them over the damaged file.
+If the data file was replaced by a damaged copy (for example a sync app or another program wrote half a file), you will see **The data file was damaged outside the app (for example by a sync app). The app has saved your contacts to the data file again from memory; no action is needed.** The damaged file is not deleted: it is kept beside the data file as `contacts.damaged-<date and time>.json` (for example `contacts.damaged-20261201T101500Z.json`, the time is in UTC). You can delete it once you are sure you do not need it; the app never deletes these copies itself.
+
+In the rare case the app cannot do that right away (for example the folder is locked for a moment), you see **The data file was replaced by a damaged copy outside the app** instead: your contacts are still in the app and your next change saves them over the damaged file. Keep the app open and make a change before you quit.
 
 ### "The data folder could not be found"
 

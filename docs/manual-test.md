@@ -341,3 +341,57 @@ modified. (Change it back to 1 and click "Try again" to continue.)
 
 Expected: the word is confirmed in the box; no card or add form opens. A
 second Enter (no longer composing) behaves as usual.
+
+Variant, macOS: repeat with the Japanese (Kana) or Thai input source on a Mac
+(WKWebView sends the confirming Enter after the composition ends). Expected:
+the same, the confirming Enter opens nothing.
+
+## 30. Damaged data file while the app runs, then quit and reopen
+(ไฟล์ข้อมูลเสียหายตอนแอปเปิดอยู่ แอปบันทึกรายชื่อจากหน่วยความจำกลับทันที เก็บไฟล์เสียไว้เป็น contacts.damaged-… ปิดแล้วเปิดใหม่รายชื่อครบ)
+1. Add "Somchai Test", then "Malee Test" (the `.bak` now has only Somchai).
+2. With the app running, open `contacts.json` in Notepad, delete the last few
+   lines so it is no longer valid, save.
+3. Open the window and type in the search box.
+4. Look at the folder in Explorer.
+5. Without making any change, quit from the tray menu and start the app again.
+
+Expected: after step 3 a banner says the data file was damaged outside the app
+and your contacts were saved to the data file again; no action is needed; the
+damaged file was kept beside it with a name starting with `contacts.damaged-`.
+At step 4 `contacts.json` is valid again with both contacts and a
+`contacts.damaged-<date>T<time>Z.json` file holds the broken text exactly as
+you saved it. After step 5 both contacts are listed and no "restored from the
+latest backup" banner appears. Repeat step 2 once more: a second
+`contacts.damaged-…json` appears and the first one is unchanged.
+
+Variant, newer-version file: instead of breaking the file in step 2, change
+`"schema_version": 1` to `2` while the app runs and search. Expected: the
+"newer version" message; the file is NOT renamed or changed and no
+`contacts.damaged-` file appears. (Change it back to 1 afterwards.)
+
+## 31. Change data folder while the data file is damaged or missing
+(เปลี่ยนโฟลเดอร์ข้อมูลตอนไฟล์ข้อมูลเสียหายหรือถูกลบ โฟลเดอร์ใหม่ได้รายชื่อครบ)
+1. With "Somchai Test" and "Malee Test" saved, break `contacts.json` in Notepad
+   as in item 30 (do not search afterwards).
+2. Open Settings, "Change data folder…", pick a new empty folder.
+3. Open the new folder in Explorer; open its `contacts.json` in Notepad.
+4. Repeat with `contacts.json` deleted instead of broken.
+5. Repeat with a new folder that already contains a `contacts.json.bak`.
+
+Expected: in steps 2 and 4 the move succeeds ("Your contacts were saved to the
+new folder …"), the new folder has `contacts.json` and `contacts.json.bak`
+with both contacts, the search shows both, and the old folder is still there
+(with its data file written back and, in step 2, a `contacts.damaged-…json`).
+Step 5 shows "The target folder already contains data …", the data folder in
+Settings does not change and the existing `.bak` there is untouched.
+
+## 32. Thai wording of the data-file messages
+(ตรวจถ้อยคำภาษาไทยของข้อความเรื่องไฟล์ข้อมูล)
+1. Set the language to ไทย. Repeat item 24 (delete the file) and item 30
+   (damage the file) and read each banner.
+
+Expected: the messages say the app saved your contacts to the data file again
+("ลงไฟล์ข้อมูลอีกครั้ง"), not that it created a new or different file, and the
+damaged-file message mentions `contacts.damaged-`. The meaning matches the
+English messages.
+
