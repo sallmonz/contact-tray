@@ -508,3 +508,8 @@ breaks. Long values wrap inside the window; there is no sideways scroll. At the
 bottom of the card (Back, Delete, Edit) and of the form (Cancel, Save) there is
 a clear empty space (about 16 px) under the buttons. Step 4: empty fields show
 "—". Thai text shows correctly, no clipped characters.
+
+In all three places the key-hint text (form: "Enter = save ..."; card: "Backspace = back · Del = delete";
+delete confirmation: "Enter or Del = delete ...") sits on the SAME row as the buttons, on the left, like the
+search screen: vertically centered with the buttons, never below them, and not wrapping past two lines
+(on the delete confirmation the question "Delete this contact?" is on its own line above that row).
