@@ -25,8 +25,9 @@ pub enum Notice {
     /// The data file was replaced by a damaged one while the app was running
     /// and a valid backup exists, and the damaged file could not be set aside
     /// and replaced from memory right away (`DataFileDamagedRestored` is the
-    /// normal case). Memory (newer than the backup) is kept; the next change
-    /// writes it over the damaged file.
+    /// normal case). Memory is kept. With a usable backup the next change
+    /// writes over the damaged file; without one the repair is retried on
+    /// every refresh and changes are refused until it works.
     DataFileDamaged,
     /// The data file was replaced by a damaged one while the app was running.
     /// The damaged file was kept beside it as `contacts.damaged-<UTC>.json`

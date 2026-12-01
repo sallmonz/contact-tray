@@ -25,8 +25,8 @@ export const DICT: Record<string, Entry> = {
     en: "The data file was removed outside the app. The app has saved your contacts again from memory; no action is needed. (If this keeps happening, check whether a sync app is deleting the file.)",
   },
   "notice.data_file_damaged": {
-    th: "ไฟล์ข้อมูลถูกแทนที่ด้วยไฟล์ที่เสียหายจากภายนอกโปรแกรม (เช่น โปรแกรมซิงก์) รายชื่อของคุณยังอยู่ในโปรแกรมครบ และการเพิ่มหรือแก้ไขครั้งถัดไปจะบันทึกทับไฟล์ที่เสียหาย",
-    en: "The data file was replaced by a damaged copy outside the app (for example by a sync app). Your contacts are still here in the app; your next change saves them over the damaged file.",
+    th: "ไฟล์ข้อมูลถูกแทนที่ด้วยไฟล์ที่เสียหายจากภายนอกโปรแกรม (เช่น โปรแกรมซิงก์) และยังบันทึกรายชื่อลงไฟล์ข้อมูลไม่ได้ รายชื่อของคุณยังอยู่ในโปรแกรมครบ อย่าเพิ่งปิดโปรแกรม ให้เพิ่มหรือแก้ไขอะไรสักอย่างเพื่อบันทึก ถ้ายังไม่สำเร็จ ให้ตรวจดูว่าโปรแกรมซิงก์หรือโปรแกรมป้องกันไวรัสกำลังใช้โฟลเดอร์ข้อมูลอยู่หรือไม่",
+    en: "The data file was replaced by a damaged copy outside the app (for example by a sync app) and your contacts could not be saved to it yet. Your contacts are still here in the app. Do not quit the app: add or edit something so they are saved. If that fails, check whether a sync app or antivirus is using the data folder.",
   },
   "notice.data_file_damaged_restored": {
     th: "ไฟล์ข้อมูลเสียหายจากภายนอกโปรแกรม (เช่น โปรแกรมซิงก์) โปรแกรมบันทึกรายชื่อของคุณจากหน่วยความจำลงไฟล์ข้อมูลอีกครั้งแล้ว ไม่ต้องทำอะไรเพิ่ม ไฟล์ที่เสียหายถูกเก็บไว้ข้าง ๆ ไฟล์ข้อมูล ในชื่อที่ขึ้นต้นด้วย contacts.damaged- (ลบได้เมื่อแน่ใจว่าไม่ต้องการแล้ว)",
