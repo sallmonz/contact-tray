@@ -167,6 +167,30 @@ describe("card view keys", () => {
 
   it("shows the key hints in the normal state", () => {
     expect(root.textContent).toContain("Backspace = back · Del = delete");
+    expect(root.querySelector(".key-hints")).toBeNull();
+  });
+
+  it("normal state: hint and Back/Delete/Edit share one footer row", () => {
+    const footer = [...root.querySelectorAll<HTMLElement>(".footer")].find((f) => !f.closest(".confirm"))!;
+    const hint = footer.querySelector(".hint")!;
+    expect(hint.textContent).toBe("Backspace = back · Del = delete");
+    expect(hint.parentElement).toBe(footer);
+    const btns = [...footer.children].filter((c) => c.tagName === "BUTTON").map((b) => b.textContent);
+    expect(btns).toEqual(["Back", "Delete", "Edit"]);
+  });
+
+  it("confirmation: question above, hint and Cancel/Yes share one footer row", () => {
+    const confirm = root.querySelector<HTMLElement>(".confirm")!;
+    const footer = confirm.querySelector<HTMLElement>(".footer")!;
+    const hint = footer.querySelector(".hint")!;
+    expect(hint.textContent).toBe("Enter or Del = delete · Backspace or Esc = cancel");
+    expect(hint.parentElement).toBe(footer);
+    expect([...footer.children].filter((c) => c.tagName === "BUTTON").map((b) => b.textContent)).toEqual([
+      "Cancel",
+      "Yes, delete",
+    ]);
+    expect(confirm.querySelector(".confirm-question")!.textContent).toBe("Delete this contact?");
+    expect(root.querySelector(".key-hints")).toBeNull();
   });
 
   it("stays on the card and closes the confirmation when delete fails", async () => {
