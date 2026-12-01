@@ -100,7 +100,26 @@ fn app_folders(app: &AppHandle) -> Vec<PathBuf> {
 /// memory, which loses contacts when the data file was removed or damaged
 /// outside the app (memory is the newest copy then).
 fn reuse_library(open_dir: Option<&Path>, configured: &Path) -> bool {
-    open_dir == Some(configured)
+    open_dir.is_some_and(|d| same_folder(d, configured, cfg!(any(windows, target_os = "macos"))))
+}
+
+/// Compare two folder paths component by component (so trailing and doubled
+/// separators do not matter), ignoring letter case when `case_insensitive`
+/// (Windows and macOS, whose usual file systems are).
+fn same_folder(a: &Path, b: &Path, case_insensitive: bool) -> bool {
+    let (a, b): (Vec<_>, Vec<_>) = (a.components().collect(), b.components().collect());
+    a.len() == b.len()
+        && a.iter().zip(&b).all(|(x, y)| {
+            let (x, y) = (
+                x.as_os_str().to_string_lossy(),
+                y.as_os_str().to_string_lossy(),
+            );
+            if case_insensitive {
+                x.to_lowercase() == y.to_lowercase()
+            } else {
+                x == y
+            }
+        })
 }
 
 /// If `slot` holds the library for `dir`, refresh it in place and return the
@@ -150,6 +169,56 @@ fn sync_library(slot: &mut Option<Library>, dir: &Path) -> (Option<&'static str>
             *slot = None;
             (Some(reason), None)
         }
+    }
+}
+
+fn copy_err(e: CopyError) -> String {
+    match e {
+        CopyError::TargetHasData => "target_has_data".to_string(),
+        CopyError::Io(_) => "io_error".to_string(),
+    }
+}
+
+/// The data part of `change_data_dir`: put the contacts into `to` and open
+/// the library there. Returns the new library (or an error code) and the
+/// notices to show. Never changes the config; on an error `slot` still holds
+/// the library it held (refreshed), and nothing in `from` is deleted.
+///
+/// - The open library serves `from`: refresh it first (which writes a
+///   missing or damaged data file back from memory); refuse on a refresh
+///   error (`data_dir_missing`, `corrupt`, `unsupported_version`, ...), else
+///   write memory into `to` (`Library::export_to`), not the files on disk,
+///   which may be damaged or older.
+/// - No library open for `from` (not expected from Settings): copy the files.
+fn move_data(
+    slot: &mut Option<Library>,
+    from: &Path,
+    to: &Path,
+) -> (Result<Library, String>, Vec<Notice>) {
+    let mut notices = Vec::new();
+    let written = match refresh_same_folder(slot, from) {
+        Some((result, notice)) => {
+            notices.extend(notice);
+            if let Err(e) = result {
+                return (Err(lib_err(e)), notices);
+            }
+            match slot.as_ref() {
+                Some(lib) => lib.export_to(to),
+                None => return (Err("data_dir_missing".to_string()), notices),
+            }
+        }
+        None => copy_data(from, to),
+    };
+    if let Err(e) = written {
+        return (Err(copy_err(e)), notices);
+    }
+    // Reading the new folder back also checks what was written.
+    match Library::open(to.to_path_buf()) {
+        Ok((lib, notice)) => {
+            notices.extend(notice);
+            (Ok(lib), notices)
+        }
+        Err(e) => (Err(lib_err(e)), notices),
     }
 }
 
@@ -362,18 +431,18 @@ pub fn change_data_dir(
     }
     let mut cfg = lock(&state.config);
     let from = cfg.data_dir.clone().ok_or("data_dir_missing")?;
-    copy_data(&from, &to).map_err(|e| match e {
-        CopyError::TargetHasData => "target_has_data".to_string(),
-        CopyError::Io(_) => "io_error".to_string(),
-    })?;
-    // The old folder is never deleted.
-    let (lib, notice) = Library::open(to.clone()).map_err(lib_err)?;
+    let mut slot = lock(&state.library);
+    // Writes the contacts from memory; the old folder is never deleted.
+    let (moved, notices) = move_data(&mut slot, &from, &to);
+    for n in notices {
+        emit_notice(&app, Some(n));
+    }
+    let lib = moved?;
     let mut new_cfg = cfg.clone();
     new_cfg.data_dir = Some(to);
     save_config(&state.config_dir, &new_cfg).map_err(|_| "config_save_failed".to_string())?;
     *cfg = new_cfg;
-    *lock(&state.library) = Some(lib);
-    emit_notice(&app, notice);
+    *slot = Some(lib);
     Ok(())
 }
 
@@ -475,8 +544,134 @@ mod tests {
     fn reuse_library_only_for_the_same_open_folder() {
         let a = Path::new("/data/a");
         assert!(reuse_library(Some(a), a));
+        assert!(reuse_library(Some(a), Path::new("/data/a/")));
+        assert!(reuse_library(Some(Path::new("/data//a/")), a));
         assert!(!reuse_library(Some(a), Path::new("/data/b")));
+        assert!(!reuse_library(Some(a), Path::new("/data/a/b")));
         assert!(!reuse_library(None, a));
+        assert_eq!(
+            reuse_library(Some(a), Path::new("/Data/A")),
+            cfg!(any(windows, target_os = "macos"))
+        );
+    }
+
+    #[test]
+    fn same_folder_case_rule() {
+        let (a, b) = (
+            Path::new("/Users/Me/Contact Tray"),
+            Path::new("/users/me/contact tray/"),
+        );
+        assert!(same_folder(a, b, true));
+        assert!(!same_folder(a, b, false));
+        assert!(same_folder(Path::new("/ข้อมูล/"), Path::new("/ข้อมูล"), false));
+        assert!(!same_folder(a, Path::new("/users/me"), true));
+    }
+
+    fn folder_names(dir: &Path) -> Vec<String> {
+        let (lib, _) = Library::open(dir.to_path_buf()).unwrap();
+        names_in(&Some(lib))
+    }
+
+    fn snapshot(dir: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut v: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| {
+                let e = e.unwrap();
+                (
+                    e.file_name().to_string_lossy().into_owned(),
+                    std::fs::read(e.path()).unwrap(),
+                )
+            })
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn move_with_a_damaged_file_writes_every_contact_from_memory() {
+        let d = tempfile::tempdir().unwrap();
+        let from = d.path().join("old");
+        std::fs::create_dir(&from).unwrap();
+        let mut slot = open_two(&from);
+        std::fs::write(from.join(DATA_FILE), b"{ broken").unwrap();
+        let to = d.path().join("new");
+        let (moved, notices) = move_data(&mut slot, &from, &to);
+        let lib = moved.unwrap();
+        assert_eq!(notices, vec![Notice::DataFileDamagedRestored]);
+        assert_eq!(lib.dir(), to.as_path());
+        assert_eq!(names_in(&Some(lib)), vec!["A", "B"]);
+        assert_eq!(folder_names(&to), vec!["A", "B"]);
+        // The old folder keeps its files (repaired from memory, damaged copy kept).
+        assert_eq!(folder_names(&from), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn move_with_a_missing_file_writes_every_contact() {
+        let d = tempfile::tempdir().unwrap();
+        let from = d.path().join("old");
+        std::fs::create_dir(&from).unwrap();
+        let mut slot = open_two(&from);
+        std::fs::remove_file(from.join(DATA_FILE)).unwrap();
+        std::fs::remove_file(from.join(BACKUP_FILE)).unwrap();
+        let to = d.path().join("new");
+        let (moved, _) = move_data(&mut slot, &from, &to);
+        assert_eq!(names_in(&Some(moved.unwrap())), vec!["A", "B"]);
+        assert_eq!(folder_names(&to), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn move_refusals_keep_the_library_and_touch_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let from = d.path().join("old");
+        std::fs::create_dir(&from).unwrap();
+        let mut slot = open_two(&from);
+
+        // A newer-schema data file in the old folder: refuse, keep it as is.
+        let newer = br#"{"schema_version": 99, "contacts": []}"#;
+        std::fs::write(from.join(DATA_FILE), newer).unwrap();
+        let before = snapshot(&from);
+        let to = d.path().join("new");
+        let (moved, _) = move_data(&mut slot, &from, &to);
+        assert_eq!(moved.err().as_deref(), Some("unsupported_version"));
+        assert!(!to.exists(), "target not created");
+        assert_eq!(snapshot(&from), before);
+        assert_eq!(slot.as_ref().map(Library::dir), Some(from.as_path()));
+        assert_eq!(names_in(&slot), vec!["A", "B"]);
+
+        // A target that already has data.
+        std::fs::write(from.join(DATA_FILE), b"{ broken").unwrap();
+        let busy = d.path().join("busy");
+        std::fs::create_dir(&busy).unwrap();
+        std::fs::write(busy.join(BACKUP_FILE), b"precious").unwrap();
+        let (moved, _) = move_data(&mut slot, &from, &busy);
+        assert_eq!(moved.err().as_deref(), Some("target_has_data"));
+        assert_eq!(
+            snapshot(&busy),
+            vec![(BACKUP_FILE.to_string(), b"precious".to_vec())]
+        );
+        assert_eq!(slot.as_ref().map(Library::dir), Some(from.as_path()));
+        assert_eq!(names_in(&slot), vec!["A", "B"]);
+
+        // The old folder is gone (drive unplugged).
+        std::fs::remove_dir_all(&from).unwrap();
+        let (moved, _) = move_data(&mut slot, &from, &to);
+        assert_eq!(moved.err().as_deref(), Some("data_dir_missing"));
+        assert!(!to.exists());
+        assert_eq!(names_in(&slot), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn move_without_an_open_library_copies_the_files() {
+        let d = tempfile::tempdir().unwrap();
+        let from = d.path().join("old");
+        std::fs::create_dir(&from).unwrap();
+        drop(open_two(&from));
+        let mut slot = None;
+        let to = d.path().join("new");
+        let (moved, notices) = move_data(&mut slot, &from, &to);
+        assert!(notices.is_empty());
+        assert_eq!(names_in(&Some(moved.unwrap())), vec!["A", "B"]);
+        assert!(slot.is_none());
     }
 
     #[test]
