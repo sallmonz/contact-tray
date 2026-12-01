@@ -402,14 +402,28 @@ English messages.
 2. Make the folder unwritable for your user (Properties, Security, Advanced:
    deny "Create files / write data" on the folder only). Break `contacts.json`
    in Notepad as an administrator.
-3. Open the window and type in the search box; then try to add a contact.
+3. Open the window and type in the search box; then try to add a contact
+   "Malee Test".
 4. Remove the deny entry; type in the search box again.
 5. Quit and start the app again.
 
 Expected: at step 3 a banner says the data file was replaced by a damaged copy
 and your contacts could not be saved yet, and not to quit; "Somchai Test" is
-still listed; adding shows an error; `contacts.json` still holds the broken
-text and no `contacts.damaged-…json` file appears. At step 4 the
+still listed; saving the new contact shows "Your data file is damaged and could
+not be repaired yet, so this change was not saved …" (mentioning Change data
+folder) under the form, and the form stays open with "Malee Test" still typed
+in; `contacts.json` still holds the broken text and no `contacts.damaged-…json`
+file appears. At step 4 the
 "saved your contacts to the data file again" banner appears, `contacts.json`
 has the contact and exactly one `contacts.damaged-…json` holds the broken text.
 After step 5 the contact is listed.
+
+Variant, Change data folder as the way out: repeat steps 1 to 3, then (folder
+still blocked) open Settings, "Change data folder…" and pick a new empty
+folder. Expected: the move succeeds and the new folder has "Somchai Test".
+
+Variant, backup removed after the failure: with two contacts saved (so a
+`contacts.json.bak` exists), block the folder and break `contacts.json`, search
+(banner), then delete `contacts.json.bak` as an administrator, remove the deny
+entry and add a contact. Expected: the add succeeds, `contacts.json` has all
+contacts and one `contacts.damaged-…json` holds the broken text.
