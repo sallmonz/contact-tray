@@ -118,6 +118,24 @@ Each email address can belong to only one contact. If you add a new contact whos
 3. Or click **Delete**. The app asks **Delete this contact?**; click **Yes, delete** to confirm or **Cancel** to keep it. Deleting cannot be undone from inside the app.
 4. **Back** (or Esc) returns to the search.
 
+### Keyboard shortcuts
+
+| Where | Key | What it does |
+| --- | --- | --- |
+| Search | Up / Down arrows | Choose a result |
+| Search | Enter | Open the chosen contact (nobody found: add the typed text as a new contact) |
+| Search | Esc | Hide the window |
+| Contact card | Backspace or Esc | Go back to the search |
+| Contact card | Del | Ask **Delete this contact?** |
+| Delete question | Enter or Del | Delete the contact (press the key again; holding it down does not count) |
+| Delete question | Backspace or Esc | Cancel and stay on the contact |
+| Add / edit form | Enter | Save (also in the Notes box) |
+| Add / edit form | Shift+Enter | New line in the Notes box |
+| Add / edit form | Esc | Cancel without saving |
+| Add / edit form | Backspace | Cancel, but only when the cursor is not in a text field (inside a field it deletes a character as usual) |
+
+Enter on a button (for example **Cancel**) presses that button. These keys do nothing while you are composing text with an input method (such as Thai or Japanese) or while Ctrl, Alt or Cmd is held.
+
 ## 4. Move to a new computer
 
 1. On the old computer, copy the whole data folder (the folder you chose in section 2, which contains `contacts.json`) to a USB drive or cloud drive.

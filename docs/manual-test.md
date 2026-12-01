@@ -429,3 +429,68 @@ Variant, backup removed after the failure: with two contacts saved (so a
 (banner), then delete `contacts.json.bak` as an administrator, remove the deny
 entry and add a contact. Expected: the add succeeds, `contacts.json` has all
 contacts and one `contacts.damaged-…json` holds the broken text.
+
+## 34. Contact card keys and delete confirmation
+(ปุ่มลัดหน้ารายชื่อและการยืนยันการลบ; การกดค้าง Del ต้องไม่ลบซ้ำ)
+1. With a contact "Somchai Test" saved, open it from the search (Enter).
+2. Check the key hints under the buttons: "Backspace = back · Del = delete".
+3. Press Backspace. Open the contact again and press Esc.
+4. Open the contact and press Del.
+5. Press Backspace. Press Del again, then Esc.
+6. Press Del, then Enter.
+7. Add the contact again. Open it, then press and HOLD Del for about 2 seconds.
+8. Release, then press Del once more.
+9. Open a contact, hold Ctrl and press Backspace and Del.
+
+Expected: step 3, both keys return to the search. Step 4: the question "Delete
+this contact?" appears with the hint "Enter or Del = delete · Backspace or Esc =
+cancel". Step 5: Backspace and Esc only close the question; the contact card
+stays open and nothing is deleted. Step 6: the contact is deleted and the search
+list no longer shows it. Step 7: holding Del opens the question and does NOT
+delete; the question stays open after the key is released. Step 8: the contact
+is deleted (one fresh press confirms). Step 9: nothing happens.
+
+## 35. Add/edit form keys
+(ปุ่มลัดในฟอร์ม: Enter บันทึก, Shift+Enter ขึ้นบรรทัดใหม่ในบันทึก, Esc ยกเลิก, Backspace ยกเลิกเฉพาะนอกช่องพิมพ์)
+1. Click "Add contact". Check the hint under the buttons: "Enter = save ·
+   Shift+Enter = new line in notes · Esc = cancel".
+2. Type "Keys Test" in Name and press Enter.
+3. Edit the contact. Click in Notes, type "a", press Shift+Enter, type "b",
+   then press Enter.
+4. Edit again. Click in Nickname, type "xyz" and press Backspace three times.
+5. Click an empty part of the window (not a field), then press Backspace.
+6. Edit again, type "q" in Name, press Esc.
+7. Edit again, put "not-an-email" in an email field and press Enter.
+8. Press Tab until "Cancel" has focus and press Enter.
+9. In Name, switch to the Thai keyboard, type "สวัสดี" and confirm the word
+   with Enter while the input method is still composing.
+
+Expected: step 2 saves and shows the card. Step 3: Shift+Enter adds a new line
+in Notes (nothing is saved), Enter saves, and the card shows "a" and "b" on two
+lines. Step 4: the letters are deleted one by one, the form stays open. Step 5:
+the form closes without saving and shows the card. Step 6: the form closes
+without saving "q". Step 7: it is not saved; "Fix the invalid emails before
+saving" appears. Step 8: Cancel is pressed (the form closes, nothing saved).
+Step 9: Enter only confirms the word; it does not save.
+
+## 36. Card and form layout and bottom space (560×420 window)
+(เลย์เอาต์หน้ารายชื่อตรงกับฟอร์ม และมีที่ว่างใต้ปุ่ม)
+1. Add a contact with every field filled: Name "Somchai Test", Nickname,
+   Company, Job title, two emails (one very long, for example
+   "a-very-long-address-for-testing-1234567890@example-company-name.example"),
+   and Notes with five lines and one very long line with no spaces. Add a second
+   contact with only a name.
+2. Open the first contact. Then click Edit and compare the two screens
+   (the window stays at its normal 560×420 size).
+3. Scroll to the very bottom of the card and of the form.
+4. Open the second contact.
+5. Repeat step 2 with Thai text in every field.
+
+Expected: the card shows the title in the same place as the form's heading and
+the labels Name, Nickname, Email, Company, Job title, Notes in the same order
+and with the same size and position as in the form; each value sits where the
+form's input is. Each email is on its own line. Notes keep their line
+breaks. Long values wrap inside the window; there is no sideways scroll. At the
+bottom of the card (Back, Delete, Edit) and of the form (Cancel, Save) there is
+a clear empty space (about 16 px) under the buttons. Step 4: empty fields show
+"—". Thai text shows correctly, no clipped characters.
