@@ -1,5 +1,12 @@
 # Dependabot opens PRs only; nothing merges without the owner's review.
 # Review every update PR like any other code change (see docs/release-checklist.md).
+#
+# Major-version bumps are ignored here on purpose: they need a planned upgrade
+# (and a manual check of the tests, the build and the Tauri versions), not a
+# weekly bot PR. Minor and patch updates are grouped into one PR per ecosystem.
+# The Tauri JavaScript packages must keep the same major.minor as the `tauri`
+# crate (the Tauri CLI refuses a mismatch), so their minor/major updates are
+# done by hand together with the crate; only patch updates are proposed.
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -10,6 +17,9 @@ updates:
     groups:
       cargo-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /
@@ -19,6 +29,13 @@ updates:
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@tauri-apps/api"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@tauri-apps/cli"
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: /

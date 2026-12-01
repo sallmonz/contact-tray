@@ -1,4 +1,5 @@
 # Release and repository security checklist (owner only)
+ไทย: [release-checklist.th.md](release-checklist.th.md)
 
 This page is for the repository owner (`sallmonz`). The code in this repository already does what code can do: minimal app permissions, an allowlist of direct dependencies plus a fixed CSP (checked in CI, see Part D), dependency audit in CI, pinned actions, read-only release builds, a draft release gated by the `release` environment, and `SHA256SUMS.txt` attached to every release.
 
@@ -138,15 +139,15 @@ Do this for every version, before you click **Publish release**.
    ```
 3. **Check the run.** **Actions** → **Release** → the new run:
    - [ ] Event is `push`, branch/tag is `vX.Y.Z`, and the actor is you. If you did not push this tag, stop and go to Part C.
-   - [ ] `preflight` and all three `build` jobs are green.
+   - [ ] `preflight` and the single `build` job (`build (windows-x64)`) are green. (macOS is not built in 1.0.0.)
 4. **Approve.** `publish` waits for you: **Review deployments** → tick `release` → **Approve and deploy**. Only approve runs you started.
    - [ ] The `publish` job showed **Waiting for review** before it ran. If it did not wait, stop: the environment is unprotected. Delete the draft it created, fix A5, then start again.
 5. **Check the draft.** **Releases** → the draft `Contact Tray vX.Y.Z`:
-   - [ ] Exactly 4 files: `Contact-Tray_X.Y.Z_x64-setup.exe`, `Contact-Tray_X.Y.Z_aarch64.dmg`, `Contact-Tray_X.Y.Z_x64.dmg`, `SHA256SUMS.txt`. Nothing else, and no second draft for the same tag.
+   - [ ] Exactly 2 files: `Contact-Tray_X.Y.Z_x64-setup.exe` and `SHA256SUMS.txt`. Nothing else (GitHub's automatic "Source code" archives are not ours), and no second draft for the same tag.
    - [ ] `SHA256SUMS.txt` on the draft matches the checksums printed in the `publish` job log (step "Check installers and write SHA256SUMS.txt").
-   - [ ] Download all 4 files and check them (in the download folder):
+   - [ ] Download both files and check them (in the download folder):
      - Git Bash / Linux: `sha256sum -c SHA256SUMS.txt`
-     - macOS: `shasum -a 256 -c SHA256SUMS.txt`
+     - macOS (only if you ever publish macOS files): `shasum -a 256 -c SHA256SUMS.txt`
      - Windows PowerShell: `Get-FileHash .\<file> -Algorithm SHA256` for each file and compare by eye.
 6. **Read what changed since the last release:**
    ```
@@ -206,7 +207,7 @@ What it does **not** catch: indirect (transitive) dependencies, a malicious rele
 
 ### Not done yet (known gaps)
 
-- **No code signing.** Installers are not signed with a Windows (Authenticode) or Apple Developer ID certificate and are not notarized, so users see SmartScreen/Gatekeeper warnings and the OS cannot confirm who built the file. Next step when wanted: buy certificates and add signing to the release workflow (needs secrets stored in the `release` environment).
+- **No code signing.** Installers are not signed with a Windows (Authenticode) or Apple Developer ID certificate and are not notarized, so users see a Windows SmartScreen warning (and a Gatekeeper warning on any macOS build) and the OS cannot confirm who built the file. Next step when wanted: buy certificates and add signing to the release workflow (needs secrets stored in the `release` environment).
 - **No encryption of the data file inside the app.** `contacts.json` is plain text; users are told to use BitLocker/FileVault.
 - **No reproducible builds and no build provenance attestation.** Users cannot independently rebuild a byte-identical installer. A possible next step is GitHub artifact attestations (`actions/attest-build-provenance`), which lets users run `gh attestation verify`.
 - **CSP still allows inline styles** (`style-src 'self' 'unsafe-inline'` in `src-tauri/tauri.conf.json`). Why it remains: the production build has no inline `<style>` or `style=` attributes and the TypeScript never sets inline style attributes (only CSS classes), so it can probably be removed. But the Vite dev server injects `<style>` tags, which would break `npm run tauri dev`, and the GUI could not be tested when this was written. Inline styles cannot run scripts; `script-src` stays `'self'` only. **Re-evaluate after manual testing:** remove `'unsafe-inline'`, run the full [manual-test.md](manual-test.md) on Windows, and keep the change only if every screen still looks right.

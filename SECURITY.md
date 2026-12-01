@@ -28,8 +28,8 @@ In scope:
 
 Out of scope:
 
-- Someone who already controls your user account or computer reading the data file. The file is not encrypted; use BitLocker (Windows) or FileVault (macOS).
-- Warnings from Windows SmartScreen or macOS Gatekeeper. The installers are not code-signed yet (known limitation).
+- Someone who already controls your user account or computer reading the data file. The file is not encrypted; use BitLocker (Windows), or FileVault on a macOS build you make yourself.
+- Warnings from Windows SmartScreen (or macOS Gatekeeper on a macOS build you make yourself). The installer is not code-signed yet (known limitation). Version 1.0.0 is released for Windows only.
 - Problems in Tauri, WebView2/WebKit, Rust crates or npm packages that do not affect this app. Please report those to the upstream project. If one does affect this app, a report here is welcome.
 
 ## Where official files come from
