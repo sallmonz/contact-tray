@@ -245,10 +245,10 @@ Each release on the Releases page has a file `SHA256SUMS.txt`. It lists a checks
 1. Download the installer and `SHA256SUMS.txt` from the same release on https://github.com/sallmonz/contact-tray/releases
 2. Work out the checksum of the installer (replace the file name with the one you downloaded):
    - Windows: open PowerShell in your Downloads folder (in File Explorer, click the address bar, type `powershell` and press Enter), then run:
-     `Get-FileHash .\Contact-Tray_0.1.0_x64-setup.exe -Algorithm SHA256`
+     `Get-FileHash .\Contact-Tray_1.0.0_x64-setup.exe -Algorithm SHA256`
      The result is in the **Hash** column. If it is cut off with `...`, run the same command with ` | Format-List` added at the end.
    - macOS: open Terminal and run:
-     `shasum -a 256 ~/Downloads/Contact-Tray_0.1.0_aarch64.dmg`
+     `shasum -a 256 ~/Downloads/Contact-Tray_1.0.0_aarch64.dmg`
      The result is the long string before the file name.
 3. Open `SHA256SUMS.txt` (for example with Notepad or TextEdit) and find the line with the same file name. The two strings must be identical. Upper or lower case does not matter (Windows shows capital letters).
 4. If they differ, do not run the file. Delete it and download it again from the official Releases page. If it still differs, report it (see `SECURITY.md` in the repository).

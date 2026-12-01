@@ -245,10 +245,10 @@ copy โฟลเดอร์ข้อมูลทั้งโฟลเดอร
 1. ดาวน์โหลดไฟล์ติดตั้งและไฟล์ `SHA256SUMS.txt` จาก release เดียวกันที่ https://github.com/sallmonz/contact-tray/releases
 2. หาค่า checksum ของไฟล์ติดตั้ง (เปลี่ยนชื่อไฟล์ในคำสั่งให้ตรงกับไฟล์ที่คุณดาวน์โหลด)
    - Windows: เปิด PowerShell ในโฟลเดอร์ Downloads (ใน File Explorer คลิกที่ช่อง address พิมพ์ `powershell` แล้วกด Enter) แล้วพิมพ์คำสั่ง
-     `Get-FileHash .\Contact-Tray_0.1.0_x64-setup.exe -Algorithm SHA256`
+     `Get-FileHash .\Contact-Tray_1.0.0_x64-setup.exe -Algorithm SHA256`
      ผลลัพธ์อยู่ในคอลัมน์ **Hash** ถ้าค่าถูกตัดและมี `...` ต่อท้าย ให้พิมพ์คำสั่งเดิมโดยเติม ` | Format-List` ต่อท้าย
    - macOS: เปิดโปรแกรม Terminal แล้วพิมพ์คำสั่ง
-     `shasum -a 256 ~/Downloads/Contact-Tray_0.1.0_aarch64.dmg`
+     `shasum -a 256 ~/Downloads/Contact-Tray_1.0.0_aarch64.dmg`
      ผลลัพธ์คือข้อความยาว ๆ ที่อยู่หน้าชื่อไฟล์
 3. เปิดไฟล์ `SHA256SUMS.txt` (เช่นด้วย Notepad หรือ TextEdit) แล้วหาบรรทัดที่มีชื่อไฟล์เดียวกัน ค่าทั้งสองต้องเหมือนกันทุกตัว ตัวพิมพ์ใหญ่หรือเล็กไม่มีผล (Windows แสดงเป็นตัวพิมพ์ใหญ่)
 4. ถ้าค่าไม่ตรงกัน อย่าเปิดไฟล์นั้น ให้ลบทิ้งแล้วดาวน์โหลดใหม่จากหน้า Releases ทางการ ถ้ายังไม่ตรงอีก ให้แจ้งปัญหา (ดู `SECURITY.md` ใน repository)
