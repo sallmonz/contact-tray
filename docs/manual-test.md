@@ -1,5 +1,7 @@
 # Manual test checklist (Windows)
 
+ไทย: [manual-test.th.md](manual-test.th.md)
+
 The GUI behavior below cannot be covered by automated tests. Run it on a real
 Windows machine with a release or `npm run tauri dev` build. Use fictional data
 only (for example "Somchai Test", `somchai@example.com`). Each item has a
