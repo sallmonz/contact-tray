@@ -151,7 +151,7 @@ You can choose a folder inside OneDrive or Dropbox as your data folder, which is
 - **Warning: do not have the app open on two computers at the same time with a shared folder.** If both change the contacts, the last save wins and the other computer's changes can be lost.
 - Let the sync finish before you open the app on another computer.
 - The app notices when the data file was changed from outside and reloads it the next time you search or make a change.
-- If the data file disappears or is replaced by a damaged copy while the app is open (for example by a sync app), the app keeps your contacts, shows a message, and saves them again with your next change (see section 7).
+- If the data file disappears while the app is open (for example deleted by a sync app), the app keeps your contacts, writes the file again from memory right away and shows a message. If the file is replaced by a damaged copy, the app keeps your contacts and saves them over it with your next change (see section 7).
 
 ## 6. Settings
 
@@ -183,7 +183,12 @@ The main file could not be read, so the app loaded `contacts.json.bak`. Changes 
 
 ### "The data file was removed outside the app"
 
-The full message is **The data file was removed outside the app. Your contacts are still here in the app; they will be saved to the file again on your next change.** Something (often a sync app, or tidying up the folder) deleted `contacts.json` while the app was open. Nothing is lost: add or edit any contact and the file is written again with all your contacts. If you see **The data file was replaced by a damaged copy outside the app**, it is the same: your next change saves your contacts over the damaged file.
+Something (often a sync app, or tidying up the folder) deleted `contacts.json` while the app was open. The app still has all your contacts in memory and you will see one of two messages:
+
+- **The data file was removed outside the app. The app has saved your contacts again from memory; no action is needed.** The file has already been written again with all your contacts. If this keeps happening, check whether a sync app is deleting the file.
+- **The data file was removed outside the app. Your contacts are still here in the app; they will be saved to the file again on your next change.** The app could not write the file right away (for example the folder is locked or read-only for a moment). Nothing is lost: it tries again the next time you search, and adding or editing any contact writes the file with all your contacts. Keep the app open until that has worked.
+
+If you see **The data file was replaced by a damaged copy outside the app**, your contacts are also still in the app: your next change saves them over the damaged file.
 
 ### "The data folder could not be found"
 

@@ -257,16 +257,34 @@ Expected: the form comes back with everything you typed, the cursor in the
 field you were in. (A card or Settings screen returns to search instead.)
 
 ## 24. Data file deleted while the app runs
-(ลบไฟล์ข้อมูลตอนแอปเปิดอยู่ แอปแจ้งเตือน และสร้างไฟล์ใหม่พร้อมรายชื่อครบ)
+(ลบไฟล์ข้อมูลตอนแอปเปิดอยู่ แอปแจ้งว่าบันทึกใหม่แล้ว และไฟล์กลับมาทันทีพร้อมรายชื่อครบ)
 1. With three contacts saved, delete `contacts.json` (and also
    `contacts.json.bak` in a second run) in Explorer while the app runs.
 2. Open the window and type in the search box.
-3. Add a fourth contact. Open `contacts.json` in Notepad.
+3. Look at the folder in Explorer; open `contacts.json` in Notepad.
+4. Add a fourth contact and check the file again.
 
 Expected: after step 2 a banner says the data file was removed outside the
-app and the three contacts are still listed. After step 3 the file exists
-again with all four contacts (not only the new one, and not the older
-backup).
+app and the app has saved your contacts again (no action needed); the three
+contacts are still listed. At step 3 `contacts.json` is already back with all
+three contacts (not the older backup), without any change by you. After
+step 4 it has all four.
+
+Variant, both files gone then restart: delete `contacts.json` and
+`contacts.json.bak`, open the window and type until the banner appears, then
+quit from the tray menu and start the app again. Expected: all contacts are
+still there.
+
+Variant, Settings while the banner shows: after the banner, open Settings and
+press Save. Expected: the contacts are still listed afterwards (Settings does
+not reload an older or empty list).
+
+Variant, file cannot be written back (Windows): before deleting, make the
+folder unwritable for your user (Properties, Security, Advanced: deny
+"Create files / write data" on the folder only), delete the file as an
+administrator, type in the search box. Expected: the banner says
+the contacts will be saved on your next change and they are still listed.
+Remove the deny entry, type again: the file comes back with all contacts.
 
 ## 25. Unavailable data folder at startup
 (โฟลเดอร์ข้อมูลอยู่ใน USB ที่ถอดออก ตอนเปิดแอปเห็นหน้าอธิบายพร้อมปุ่มลองอีกครั้ง)
@@ -278,6 +296,12 @@ Expected: the window opens on "Choose where to keep your data" with an
 explanation that the folder cannot be found right now, the old folder path,
 a warning not to choose "Create new", and a "Try again" button. After plugging
 the drive in, Try again opens the search with the contact.
+
+Variant, unplugged while the app runs: with the app open and contacts saved
+on the USB drive, unplug it and type in the search box (the setup screen with
+"Try again" appears). Plug it back in and click "Try again". Expected: the
+search shows all contacts, and `contacts.json` on the drive has all of them
+(nothing was replaced by an empty list).
 
 ## 26. A folder inside the install folder is refused
 (เลือกโฟลเดอร์ในที่ติดตั้งโปรแกรม แอปไม่ยอมรับ)
@@ -309,3 +333,11 @@ selecting it works. Nothing was created before you chose it.
 Expected: the setup screen says the file was saved by a newer version and to
 update the app; it does not suggest restoring a backup. The file is not
 modified. (Change it back to 1 and click "Try again" to continue.)
+
+## 29. IME Enter in the search box
+(พิมพ์ภาษาไทย/ญี่ปุ่นด้วย IME แล้วกด Enter เพื่อยืนยันคำ ต้องไม่เปิดฟอร์มเพิ่มรายชื่อ)
+1. Turn on a Japanese (or another composing) IME. Click in the search box,
+   type a word so a candidate list appears, press Enter to confirm it.
+
+Expected: the word is confirmed in the box; no card or add form opens. A
+second Enter (no longer composing) behaves as usual.
