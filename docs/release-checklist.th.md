@@ -140,15 +140,15 @@ job `publish` (job เดียวที่มีสิทธิ์เขีย�
    ```
 3. **ตรวจการรัน** **Actions** → **Release** → การรันใหม่:
    - [ ] Event เป็น `push`, branch/tag เป็น `vX.Y.Z` และผู้กระทำ (actor) คือคุณ ถ้าคุณไม่ได้ push tag นี้ ให้หยุดแล้วไปที่ Part C
-   - [ ] `preflight` และ job `build` ทั้งสามเป็นสีเขียว
+   - [ ] `preflight` และ job `build` เพียงตัวเดียว (`build (windows-x64)`) เป็นสีเขียว (1.0.0 ไม่ build macOS)
 4. **อนุมัติ** `publish` รอคุณอยู่: **Review deployments** → ติ๊ก `release` → **Approve and deploy** อนุมัติเฉพาะการรันที่คุณเริ่มเอง
    - [ ] job `publish` แสดง **Waiting for review** ก่อนรัน ถ้ามันไม่รอ ให้หยุด: environment ไม่ได้รับการป้องกัน ลบ draft ที่มันสร้าง แก้ A5 แล้วเริ่มใหม่ตั้งแต่ต้น
 5. **ตรวจ draft** **Releases** → draft `Contact Tray vX.Y.Z`:
-   - [ ] มี 4 ไฟล์พอดี: `Contact-Tray_X.Y.Z_x64-setup.exe`, `Contact-Tray_X.Y.Z_aarch64.dmg`, `Contact-Tray_X.Y.Z_x64.dmg`, `SHA256SUMS.txt` ไม่มีอย่างอื่น และไม่มี draft ที่สองสำหรับ tag เดียวกัน
+   - [ ] มี 2 ไฟล์พอดี: `Contact-Tray_X.Y.Z_x64-setup.exe` และ `SHA256SUMS.txt` ไม่มีอย่างอื่น (ไฟล์ "Source code" ที่ GitHub สร้างให้อัตโนมัติไม่ใช่ของเรา) และไม่มี draft ที่สองสำหรับ tag เดียวกัน
    - [ ] `SHA256SUMS.txt` บน draft ตรงกับ checksum (ค่าตรวจสอบไฟล์) ที่พิมพ์ใน log ของ job `publish` (ขั้นตอน "Check installers and write SHA256SUMS.txt")
-   - [ ] ดาวน์โหลดทั้ง 4 ไฟล์แล้วตรวจ (ในโฟลเดอร์ที่ดาวน์โหลด):
+   - [ ] ดาวน์โหลดทั้ง 2 ไฟล์แล้วตรวจ (ในโฟลเดอร์ที่ดาวน์โหลด):
      - Git Bash / Linux: `sha256sum -c SHA256SUMS.txt`
-     - macOS: `shasum -a 256 -c SHA256SUMS.txt`
+     - macOS (เฉพาะกรณีที่คุณเผยแพร่ไฟล์ macOS ในอนาคต): `shasum -a 256 -c SHA256SUMS.txt`
      - Windows PowerShell: `Get-FileHash .\<file> -Algorithm SHA256` กับแต่ละไฟล์ แล้วเปรียบเทียบด้วยสายตา
 6. **อ่านสิ่งที่เปลี่ยนไปตั้งแต่ release ก่อนหน้า:**
    ```
@@ -208,7 +208,7 @@ workflow `.github/workflows/dev-build.yml` ("Dev build" ในแท็บ Actio
 
 ### ยังไม่ได้ทำ (ช่องว่างที่ทราบอยู่)
 
-- **ไม่มี code signing** ตัวติดตั้งยังไม่ได้เซ็นด้วยใบรับรอง Windows (Authenticode) หรือ Apple Developer ID และไม่ได้ผ่าน notarization ผู้ใช้จึงเห็นคำเตือน SmartScreen/Gatekeeper และระบบปฏิบัติการยืนยันไม่ได้ว่าใคร build ไฟล์นี้ ขั้นตอนถัดไปเมื่อต้องการ: ซื้อใบรับรองแล้วเพิ่มการเซ็นรหัสใน release workflow (ต้องเก็บ secrets ไว้ใน environment `release`)
+- **ไม่มี code signing** ตัวติดตั้งยังไม่ได้เซ็นด้วยใบรับรอง Windows (Authenticode) หรือ Apple Developer ID และไม่ได้ผ่าน notarization ผู้ใช้จึงเห็นคำเตือน Windows SmartScreen (และคำเตือน Gatekeeper กับ build macOS ใดๆ) และระบบปฏิบัติการยืนยันไม่ได้ว่าใคร build ไฟล์นี้ ขั้นตอนถัดไปเมื่อต้องการ: ซื้อใบรับรองแล้วเพิ่มการเซ็นรหัสใน release workflow (ต้องเก็บ secrets ไว้ใน environment `release`)
 - **ไม่มีการเข้ารหัสไฟล์ข้อมูลภายในแอป** `contacts.json` เป็นข้อความธรรมดา (plain text) ผู้ใช้ได้รับคำแนะนำให้ใช้ BitLocker/FileVault
 - **ไม่มี reproducible builds และไม่มี build provenance attestation** ผู้ใช้ build ตัวติดตั้งที่เหมือนกันทุกไบต์ด้วยตัวเองไม่ได้ ขั้นตอนถัดไปที่เป็นไปได้คือ GitHub artifact attestations (`actions/attest-build-provenance`) ซึ่งทำให้ผู้ใช้รัน `gh attestation verify` ได้
 - **CSP ยังอนุญาต inline styles** (`style-src 'self' 'unsafe-inline'` ใน `src-tauri/tauri.conf.json`) เหตุผลที่ยังคงอยู่: production build ไม่มี `<style>` แบบ inline หรือ attribute `style=` และ TypeScript ไม่เคยตั้ง inline style attributes (ใช้เฉพาะ CSS class) จึงน่าจะเอาออกได้ แต่ Vite dev server ฉีดแท็ก `<style>` ซึ่งจะทำให้ `npm run tauri dev` พัง และตอนที่เขียนเอกสารนี้ไม่สามารถทดสอบ GUI ได้ inline styles รันสคริปต์ไม่ได้ และ `script-src` ยังคงเป็น `'self'` อย่างเดียว **ให้ประเมินใหม่หลังการทดสอบด้วยมือ:** เอา `'unsafe-inline'` ออก รัน [manual-test.th.md](manual-test.th.md) ให้ครบทุกข้อบน Windows และเก็บการเปลี่ยนแปลงนี้ไว้ก็ต่อเมื่อทุกหน้าจอยังดูถูกต้อง

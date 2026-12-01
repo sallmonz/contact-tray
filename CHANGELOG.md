@@ -10,7 +10,7 @@ First release.
 
 ### Added
 
-- A small address book in the Windows system tray (and macOS menu bar). A global
+- A small address book in the Windows system tray (the code also supports the macOS menu bar, which is untested). A global
   keyboard shortcut (changeable in Settings) or a click on the tray icon shows
   and hides the window.
 - Search while you type across name, nickname, email, company, job title and
@@ -62,10 +62,12 @@ First release.
 
 ### Known limitations
 
-- The author tests on Windows only. The macOS installers are built but have not
-  been tested by the author.
-- The installers are not code-signed, so Windows SmartScreen and macOS
-  Gatekeeper show a warning on first launch.
+- Version 1.0.0 is published as a Windows installer only. macOS installers are
+  not published in 1.0.0 because the author has not tested them; macOS can be
+  built from source (see `docs/dev-setup.md`) and may be released later.
+- The author tests on Windows only.
+- The installer is not code-signed, so Windows SmartScreen shows a warning on
+  first launch.
 - There are no automatic updates; download new versions from the Releases page.
 - The data file is not encrypted. Use BitLocker or FileVault if you need that.
 - Search shows at most 50 results.

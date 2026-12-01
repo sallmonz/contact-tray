@@ -80,3 +80,5 @@ Common errors:
 | Local build (`npm run tauri build`) | Contributors | Built on your own computer. Unsigned. Not a release. |
 | Release (tag `v*`) | Everyone | Created as a draft, needs owner approval, includes checksums. The only official downloads. |
 | `npm run tauri dev` | Development only | Runs the app with the dev server. Not an installer. |
+
+**macOS:** version 1.0.0 has no official macOS installer, because the macOS build has not been tested. Contributors can build it from source on a Mac (`npm run tauri -- build --bundles dmg`). The result is unsigned, untested by the author and not a release. The release workflow builds Windows only; see the comment above the build matrix in `.github/workflows/release.yml` for how it can be re-enabled later.

@@ -80,3 +80,5 @@ npm run tauri build -- --bundles nsis
 | Build ในเครื่อง (`npm run tauri build`) | ผู้ร่วมพัฒนา | build บนเครื่องของตัวเอง ไม่ได้ลงนาม ไม่ใช่ release |
 | Release (tag `v*`) | ทุกคน | สร้างเป็น draft ต้องให้เจ้าของอนุมัติ มี checksum เป็นไฟล์ดาวน์โหลดที่เป็นทางการเท่านั้น |
 | `npm run tauri dev` | เพื่อการพัฒนาเท่านั้น | รันแอปกับ dev server ไม่ใช่ตัวติดตั้ง |
+
+**macOS:** เวอร์ชัน 1.0.0 ไม่มีตัวติดตั้ง macOS อย่างเป็นทางการ เพราะยังไม่ได้ทดสอบ build บน macOS ผู้ร่วมพัฒนา build จากซอร์สโค้ดบน Mac ได้ (`npm run tauri -- build --bundles dmg`) ผลลัพธ์ไม่ได้ลงนาม ผู้เขียนยังไม่ได้ทดสอบ และไม่ใช่ release release workflow build เฉพาะ Windows ดูคอมเมนต์เหนือ build matrix ใน `.github/workflows/release.yml` สำหรับวิธีเปิดใช้อีกครั้งภายหลัง

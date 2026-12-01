@@ -13,12 +13,13 @@ Read this first:
   then nothing is built or published.
 - The release workflow creates a **draft** release. Nothing is public until you
   click **Publish release** (step 6).
-- The **macOS installers (two `.dmg` files) have never been tested by the
-  author.** The Windows installer is the only one that was tested. Say so in
-  the release notes if you publish the macOS files, or decide whether to
-  publish them at all.
-- The installers are not code-signed; users will see SmartScreen/Gatekeeper
-  warnings (see [user-guide.md](user-guide.md), section 1).
+- **1.0.0 publishes the Windows installer only.** macOS installers have never
+  been tested by the author, so they are not built or published in 1.0.0. To
+  re-enable them later, follow the comment above the build matrix in
+  `.github/workflows/release.yml`, and only after the macOS installers have
+  been tested.
+- The installer is not code-signed; users will see a Windows SmartScreen
+  warning (see [user-guide.md](user-guide.md), section 1).
 
 ## 1. One-time GitHub settings (before the first tag)
 
@@ -91,13 +92,26 @@ git push origin v1.0.0
 **The `git push origin v1.0.0` line starts the build.** Push only this one
 tag (not `--tags`). The tag must match the bundle version: the publish job
 strips the leading `v` and expects installer file names containing `1.0.0`
-(`Contact-Tray_1.0.0_x64-setup.exe`, `Contact-Tray_1.0.0_aarch64.dmg`,
-`Contact-Tray_1.0.0_x64.dmg`). Those names come from `version` in
+(`Contact-Tray_1.0.0_x64-setup.exe`). That name comes from `version` in
 `src-tauri/tauri.conf.json`, which is `1.0.0`.
 
 Then check the run as in [release-checklist.md](release-checklist.md), Part B
 step 3: **Actions** then **Release**; the actor must be you, and `preflight` and
-all three `build` jobs must be green.
+the single `build` job (`build (windows-x64)`) must be green.
+
+**If a tag `v1.0.0` was already pushed before the Windows-only change and that
+run failed or was cancelled, and nothing was ever published** (no draft, no
+public release): delete the tag, then re-tag after the fix is merged to
+`main`:
+
+```
+git push origin :refs/tags/v1.0.0
+git tag -d v1.0.0
+```
+
+and then repeat step 4 from `git switch main`. Reusing the tag name is allowed
+**only** because nothing was ever published under it. Never do this for a tag
+that has a published release or that anyone may have downloaded from.
 
 ## 5. Approve the `release` environment
 
@@ -109,9 +123,9 @@ delete the draft it created, fix A5 and start again (Part B step 4).
 ## 6. Verify the draft, then publish
 
 1. **Releases** then the draft `Contact Tray v1.0.0`. It must have exactly
-   4 uploaded files (GitHub also lists its automatically generated "Source code"
-   zip and tar.gz archives; those are not ours): `Contact-Tray_1.0.0_x64-setup.exe`, `Contact-Tray_1.0.0_aarch64.dmg`,
-   `Contact-Tray_1.0.0_x64.dmg` (1 NSIS exe + 2 dmg) and `SHA256SUMS.txt`.
+   2 uploaded files (GitHub also lists its automatically generated "Source code"
+   zip and tar.gz archives; those are not ours): `Contact-Tray_1.0.0_x64-setup.exe`
+   and `SHA256SUMS.txt`.
 2. Compare `SHA256SUMS.txt` with the checksums printed in the `publish` job log,
    download the files and check them (commands in
    [release-checklist.md](release-checklist.md), Part B step 5).
@@ -119,7 +133,8 @@ delete the draft it created, fix A5 and start again (Part B step 4).
    step 6 (for a first release, review the whole history you are not sure about).
 4. Install the downloaded `.exe` once more on Windows and run a short pass of
    [manual-test.md](manual-test.md) (first run, add, search, edit, delete).
-5. Edit the draft notes if you want (add that macOS is untested), then click
+5. Edit the draft notes if you want (they already say the release is Windows
+   only and that macOS installers are untested and not included), then click
    **Publish release**.
 
 ## 7. If something goes wrong

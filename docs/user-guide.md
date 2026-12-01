@@ -7,16 +7,13 @@ Names of buttons and fields are shown in **bold**, exactly as they appear in the
 ## 1. Install
 
 1. Open the official Releases page: https://github.com/sallmonz/contact-tray/releases
-2. Download the file for your computer:
-   - Windows: the `.exe` installer.
-   - Mac with an Apple chip (M1, M2, M3 and newer): the `.dmg` marked as Apple Silicon (aarch64).
-   - Mac with an Intel chip: the `.dmg` marked as Intel (x86_64 / x64).
-   - Not sure which Mac you have? Click the Apple menu, then **About This Mac**. "Chip: Apple ..." means Apple Silicon; "Processor: Intel ..." means Intel.
-3. Run the installer (Windows) or open the `.dmg` and drag Contact Tray into Applications (Mac).
+2. Download the Windows installer, the file ending in `-setup.exe`.
+   - Version 1.0.0 is published for Windows only. There is no macOS installer on the Releases page yet because it has not been tested. If you build the app yourself on a Mac, or a later release offers a `.dmg`, the notes marked "macOS" below apply to it.
+3. Run the installer.
 
 ### Why you will see a security warning
 
-The installers are not code-signed yet. Code signing needs a paid certificate from Microsoft or Apple, which this project does not have. Because of that, Windows and macOS show a warning for any program they do not recognize. The warning does not mean the file is bad, but it does mean you should be careful where you got it from. Download only from the official Releases page above, never from a link someone sent you or from another website.
+The installer is not code-signed yet. Code signing needs a paid certificate from Microsoft or Apple, which this project does not have. Because of that, Windows (and macOS, for a macOS build) shows a warning for any program they do not recognize. The warning does not mean the file is bad, but it does mean you should be careful where you got it from. Download only from the official Releases page above, never from a link someone sent you or from another website.
 
 ### Windows: SmartScreen
 
@@ -26,6 +23,8 @@ If you see "Windows protected your PC":
 2. Click **Run anyway**.
 
 ### macOS: Gatekeeper
+
+This applies only to a macOS build you make yourself or to a future release; 1.0.0 has no macOS installer.
 
 If macOS says it cannot open the app because the developer cannot be verified (or that Apple could not check it for malicious software):
 
@@ -247,8 +246,8 @@ Each release on the Releases page has a file `SHA256SUMS.txt`. It lists a checks
    - Windows: open PowerShell in your Downloads folder (in File Explorer, click the address bar, type `powershell` and press Enter), then run:
      `Get-FileHash .\Contact-Tray_1.0.0_x64-setup.exe -Algorithm SHA256`
      The result is in the **Hash** column. If it is cut off with `...`, run the same command with ` | Format-List` added at the end.
-   - macOS: open Terminal and run:
-     `shasum -a 256 ~/Downloads/Contact-Tray_1.0.0_aarch64.dmg`
+   - macOS (only for a future release that offers a macOS file): open Terminal and run `shasum -a 256` followed by the path of the downloaded file, for example:
+     `shasum -a 256 ~/Downloads/<file name>`
      The result is the long string before the file name.
 3. Open `SHA256SUMS.txt` (for example with Notepad or TextEdit) and find the line with the same file name. The two strings must be identical. Upper or lower case does not matter (Windows shows capital letters).
 4. If they differ, do not run the file. Delete it and download it again from the official Releases page. If it still differs, report it (see `SECURITY.md` in the repository).
@@ -257,7 +256,7 @@ What this does and does not protect against: the checksum catches a download tha
 
 ## 9. Known limitations
 
-- The author tests the app on Windows. The macOS version has not been tested by the author yet, so some things may not work as described.
-- The installers are not code-signed, so Windows and macOS show a security warning (section 1).
+- Version 1.0.0 is published for Windows only. The macOS version has not been tested by the author and has no installer yet, so macOS notes in this guide may not work as described.
+- The installer is not code-signed, so Windows shows a security warning (section 1).
 - There are no automatic updates. To update, download the new installer from Releases and install it over the old one. This should not touch your contacts, because they are stored in your data folder, outside the install folder. This has not been fully verified yet, so back up your data folder first if you are unsure (section 5).
 - The tray menu (Open, Settings, Quit) is always in English.

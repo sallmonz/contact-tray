@@ -13,7 +13,7 @@
 - สร้างและป้องกัน environment `release` **ก่อน** push tag ใดๆ: [A5](release-checklist.th.md#a5-environment-release) — ถ้าไม่ทำ GitHub จะสร้างมันแบบไม่มีการป้องกัน และ job `publish` จะรันโดยไม่ต้องรอการอนุมัติจากคุณ
 - ทดสอบตัวติดตั้งบน Windows ให้ผ่านทุกข้อ ([ขั้นตอนที่ 2](#2-ยืนยันการทดสอบบน-windows)) แล้วเปิด pull request จาก `develop` ไป `main` ([ขั้นตอนที่ 3](#3-pull-request-จาก-develop-ไป-main))
 
-สองเรื่องที่คุณยังต้องตัดสินใจเอง: (1) จะใช้ Option ไหน (1/2/3) สำหรับ ruleset ของ `main` และ (2) จะเผยแพร่ตัวติดตั้ง macOS หรือไม่ เพราะผู้เขียนยังไม่เคยทดสอบมัน (ดู "อ่านข้อนี้ก่อน" ด้านล่าง)
+เรื่องที่คุณยังต้องตัดสินใจเองเหลือเรื่องเดียว: จะใช้ Option ไหน (1/2/3) สำหรับ ruleset ของ `main` (release 1.0.0 เผยแพร่เฉพาะตัวติดตั้ง Windows จึงไม่ต้องตัดสินใจเรื่อง macOS ดู "อ่านข้อนี้ก่อน" ด้านล่าง)
 
 ---
 
@@ -29,10 +29,11 @@
   ยังไม่มีอะไรถูก build หรือเผยแพร่
 - release workflow สร้าง release แบบ **draft** ยังไม่มีอะไรเป็นสาธารณะจนกว่าคุณจะ
   คลิก **Publish release** (ขั้นตอนที่ 6)
-- **ผู้เขียนไม่เคยทดสอบตัวติดตั้ง macOS (ไฟล์ `.dmg` สองไฟล์)** ตัวติดตั้ง Windows
-  เป็นตัวเดียวที่ได้ทดสอบ ถ้าคุณเผยแพร่ไฟล์ macOS ให้บอกเรื่องนี้ใน
-  release notes หรือตัดสินใจว่าจะเผยแพร่มันหรือไม่
-- ตัวติดตั้งยังไม่ได้เซ็นรหัส (code signing) ผู้ใช้จะเห็นคำเตือน SmartScreen/Gatekeeper
+- **1.0.0 เผยแพร่เฉพาะตัวติดตั้ง Windows** ผู้เขียนไม่เคยทดสอบตัวติดตั้ง macOS
+  จึงไม่ build และไม่เผยแพร่ใน 1.0.0 ถ้าจะเปิดใช้อีกครั้งภายหลัง ให้ทำตามคอมเมนต์
+  เหนือ build matrix ใน `.github/workflows/release.yml` และทำหลังจากทดสอบตัวติดตั้ง
+  macOS แล้วเท่านั้น
+- ตัวติดตั้งยังไม่ได้เซ็นรหัส (code signing) ผู้ใช้จะเห็นคำเตือน Windows SmartScreen
   (ดู [user-guide.th.md](user-guide.th.md) หัวข้อที่ 1)
 
 ## 1. การตั้งค่า GitHub ครั้งเดียว (ก่อน tag แรก)
@@ -106,13 +107,23 @@ git push origin v1.0.0
 **บรรทัด `git push origin v1.0.0` คือบรรทัดที่เริ่มการ build** ให้ push เฉพาะ
 tag นี้ (ไม่ใช่ `--tags`) tag ต้องตรงกับเวอร์ชันของ bundle: job publish
 ตัดตัว `v` ข้างหน้าออก และคาดว่าชื่อไฟล์ตัวติดตั้งจะมี `1.0.0`
-(`Contact-Tray_1.0.0_x64-setup.exe`, `Contact-Tray_1.0.0_aarch64.dmg`,
-`Contact-Tray_1.0.0_x64.dmg`) ชื่อเหล่านี้มาจาก `version` ใน
+(`Contact-Tray_1.0.0_x64-setup.exe`) ชื่อนี้มาจาก `version` ใน
 `src-tauri/tauri.conf.json` ซึ่งคือ `1.0.0`
 
 จากนั้นตรวจการรันตามที่ [release-checklist.th.md](release-checklist.th.md) Part B
 ขั้นตอนที่ 3 บอกไว้: **Actions** แล้ว **Release** ผู้กระทำ (actor) ต้องเป็นคุณ และ `preflight` กับ
-job `build` ทั้งสามต้องเป็นสีเขียว
+job `build` เพียงตัวเดียว (`build (windows-x64)`) ต้องเป็นสีเขียว
+
+**ถ้า tag `v1.0.0` ถูก push ไปแล้วก่อนการเปลี่ยนเป็น Windows อย่างเดียว และการรันนั้นล้มเหลวหรือถูกยกเลิก และไม่เคยมีอะไรถูกเผยแพร่เลย** (ไม่มี draft และไม่มี release สาธารณะ): ให้ลบ tag แล้ว tag ใหม่หลังจากการแก้ไขถูก merge เข้า `main`:
+
+```
+git push origin :refs/tags/v1.0.0
+git tag -d v1.0.0
+```
+
+จากนั้นทำขั้นตอนที่ 4 ซ้ำตั้งแต่ `git switch main` การใช้ชื่อ tag เดิมซ้ำทำได้
+**เฉพาะ** เพราะไม่เคยมีอะไรถูกเผยแพร่ภายใต้ tag นั้นเลย ห้ามทำเช่นนี้กับ tag ที่มี release
+ที่เผยแพร่แล้ว หรือที่ใครอาจดาวน์โหลดไฟล์ไปแล้ว
 
 ## 5. อนุมัติ environment `release`
 
@@ -124,9 +135,9 @@ deployments** ติ๊ก `release` และ **Approve and deploy** อนุ�
 ## 6. ตรวจ draft แล้วจึง publish
 
 1. **Releases** แล้วเลือก draft `Contact Tray v1.0.0` ต้องมีไฟล์ที่อัปโหลด
-   4 ไฟล์พอดี (GitHub ยังแสดงไฟล์ zip และ tar.gz "Source code" ที่สร้างอัตโนมัติ
-   ด้วย; ไฟล์เหล่านั้นไม่ใช่ของเรา): `Contact-Tray_1.0.0_x64-setup.exe`, `Contact-Tray_1.0.0_aarch64.dmg`,
-   `Contact-Tray_1.0.0_x64.dmg` (NSIS exe 1 ไฟล์ + dmg 2 ไฟล์) และ `SHA256SUMS.txt`
+   2 ไฟล์พอดี (GitHub ยังแสดงไฟล์ zip และ tar.gz "Source code" ที่สร้างอัตโนมัติ
+   ด้วย; ไฟล์เหล่านั้นไม่ใช่ของเรา): `Contact-Tray_1.0.0_x64-setup.exe`
+   และ `SHA256SUMS.txt`
 2. เปรียบเทียบ `SHA256SUMS.txt` กับ checksum (ค่าตรวจสอบไฟล์) ที่พิมพ์ใน log ของ job `publish`
    ดาวน์โหลดไฟล์แล้วตรวจ (คำสั่งอยู่ใน
    [release-checklist.th.md](release-checklist.th.md) Part B ขั้นตอนที่ 5)
@@ -134,7 +145,8 @@ deployments** ติ๊ก `release` และ **Approve and deploy** อนุ�
    ขั้นตอนที่ 6 บอก (สำหรับ release แรก ให้ตรวจประวัติทั้งหมดที่คุณไม่แน่ใจ)
 4. ติดตั้ง `.exe` ที่ดาวน์โหลดมาอีกครั้งบน Windows และรัน
    [manual-test.th.md](manual-test.th.md) แบบสั้น (เปิดใช้ครั้งแรก, เพิ่ม, ค้นหา, แก้ไข, ลบ)
-5. แก้บันทึกของ draft ได้ถ้าต้องการ (เพิ่มว่า macOS ยังไม่ได้ทดสอบ) แล้วคลิก
+5. แก้บันทึกของ draft ได้ถ้าต้องการ (บันทึกบอกอยู่แล้วว่า release นี้มีเฉพาะ Windows
+   และตัวติดตั้ง macOS ยังไม่ได้ทดสอบจึงไม่รวมอยู่ด้วย) แล้วคลิก
    **Publish release**
 
 ## 7. ถ้ามีอะไรผิดพลาด
