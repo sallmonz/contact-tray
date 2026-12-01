@@ -1,4 +1,5 @@
 # Release and repository security checklist (owner only)
+ไทย: [release-checklist.th.md](release-checklist.th.md)
 
 This page is for the repository owner (`sallmonz`). The code in this repository already does what code can do: minimal app permissions, an allowlist of direct dependencies plus a fixed CSP (checked in CI, see Part D), dependency audit in CI, pinned actions, read-only release builds, a draft release gated by the `release` environment, and `SHA256SUMS.txt` attached to every release.
 

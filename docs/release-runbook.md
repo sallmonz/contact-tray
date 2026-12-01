@@ -1,4 +1,5 @@
 # Release runbook: publishing v1.0.0 (owner only)
+ไทย: [release-runbook.th.md](release-runbook.th.md)
 
 This is the ordered list of what **you** (the repository owner) do to publish
 `v1.0.0`. It does not repeat the details in
