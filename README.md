@@ -31,9 +31,13 @@ Your contacts stay on your computer, in the folder you choose. The app does not 
 - There are no automatic updates; download new versions manually from Releases.
 - The data file is not encrypted. Use BitLocker (Windows) or FileVault (macOS) if you need that.
 
+## Testing a development build
+
+Testers do not need to install any developer tools. After a change is pushed to `develop`, GitHub builds a Windows installer: open the Actions tab, choose the "Dev build" run, and download the artifact (a GitHub login is required). Dev builds are unsigned, expire after 14 days, and are **not official releases**; only the [Releases page](https://github.com/sallmonz/contact-tray/releases) is official. Step by step: [docs/dev-setup.md](docs/dev-setup.md) (Thai: [docs/dev-setup.th.md](docs/dev-setup.th.md)).
+
 ## For developers
 
-Prerequisites: see https://v2.tauri.app/start/prerequisites/ (Rust, Node.js, and the platform build tools).
+Prerequisites: see [docs/dev-setup.md](docs/dev-setup.md) (Thai: [docs/dev-setup.th.md](docs/dev-setup.th.md)) and https://v2.tauri.app/start/prerequisites/ (Rust, Node.js, and the platform build tools).
 
 ```
 npm ci                 # install JavaScript dependencies
@@ -42,6 +46,8 @@ npm run tauri build    # build the installer for your platform
 cargo test --workspace # Rust tests
 npm test               # TypeScript tests
 ```
+
+Setup, common build errors and the difference between dev builds, local builds and releases are in the [developer setup guide](docs/dev-setup.md).
 
 Repo layout:
 

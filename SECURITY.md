@@ -41,3 +41,7 @@ https://github.com/sallmonz/contact-tray/releases
 Every release includes `SHA256SUMS.txt`. Check your download against it before running it; the user guide explains how ("Verify your download" in [docs/user-guide.md](docs/user-guide.md), Thai: [docs/user-guide.th.md](docs/user-guide.th.md)). Files from any other website, chat message, email attachment or fork are not official, even if they have the same name.
 
 The app has no automatic updater and never downloads anything by itself. If something claims to be a Contact Tray update, ignore it and go to the Releases page yourself.
+
+### Development builds are not releases
+
+The Actions tab also contains runs of a workflow called "Dev build". It builds a Windows installer from the `develop` branch so testers can try changes without installing developer tools. These files are development builds for testers, **not official releases**. They are unsigned, have no `SHA256SUMS.txt` attached to a release, and expire after 14 days. Only https://github.com/sallmonz/contact-tray/releases is official. See [docs/dev-setup.md](docs/dev-setup.md).
