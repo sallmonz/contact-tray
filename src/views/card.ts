@@ -12,49 +12,63 @@ export function mountCard(
   const back = () => ctx.go({ name: "search" });
   const title = contact.name || contact.nickname || contact.emails[0] || ctx.t("card.no_name");
 
-  const fields = el("dl", { cls: "fields" });
-  const addField = (label: string, value: string) => {
-    if (!value) return;
-    fields.append(el("dt", { text: label }), el("dd", { text: value }));
-  };
-  addField(ctx.t("form.nickname"), contact.nickname);
-  addField(ctx.t("form.company"), contact.company);
-  addField(ctx.t("form.job_title"), contact.title);
-  if (contact.emails.length) {
-    fields.append(el("dt", { text: ctx.t("form.email") }));
-    for (const e of contact.emails) fields.append(el("dd", { text: e }));
-  }
-  addField(ctx.t("card.notes"), contact.notes);
+  // Same structure as the edit form (.field: label span + value) so both views align.
+  const field = (label: string, ...values: HTMLElement[]) =>
+    el("div", { cls: "field" }, el("span", { text: label }), ...values);
+  const value = (v: string, extra = "") =>
+    el("div", { cls: `value${extra}${v ? "" : " empty"}`, text: v || "—" });
+  const fields = [
+    field(ctx.t("form.name"), value(contact.name)),
+    field(ctx.t("form.nickname"), value(contact.nickname)),
+    field(
+      ctx.t("form.email"),
+      ...(contact.emails.length ? contact.emails : [""]).map((e) => value(e, " email-value")),
+    ),
+    field(ctx.t("form.company"), value(contact.company)),
+    field(ctx.t("form.job_title"), value(contact.title)),
+    field(ctx.t("form.notes"), value(contact.notes, " notes-value")),
+  ];
 
   const msg = el("div", { cls: "error", attrs: { role: "alert" } });
   const confirmRow = el("div", { cls: "confirm hidden" });
   const actions = el("div", { cls: "footer" });
 
+  const hintNormal = el("div", { cls: "key-hints", text: ctx.t("card.key_hints") });
+  const hintConfirm = el("div", { cls: "key-hints hidden", text: ctx.t("card.confirm_hints") });
+  const confirming = () => !confirmRow.classList.contains("hidden");
   const showConfirm = (on: boolean) => {
     confirmRow.classList.toggle("hidden", !on);
     actions.classList.toggle("hidden", on);
-    (on ? confirmRow : actions).querySelector("button")?.focus();
+    hintConfirm.classList.toggle("hidden", !on);
+    hintNormal.classList.toggle("hidden", on);
+    // Enter confirms while asking, so focus the button that Enter would match.
+    (on
+      ? confirmRow.querySelector<HTMLButtonElement>("button.danger")
+      : actions.querySelector<HTMLButtonElement>("button.primary")
+    )
+      ?.focus();
+  };
+  let deleting = false;
+  const doDelete = async () => {
+    if (deleting) return;
+    deleting = true;
+    try {
+      await deleteContact(contact.id);
+      ctx.ok();
+      ctx.go({ name: "search" });
+    } catch (e) {
+      deleting = false;
+      const code = errCode(e);
+      if (code === "data_dir_missing") ctx.fail(code);
+      else if (code === "not_found") ctx.go({ name: "search" });
+      else msg.textContent = ctx.t(errorKey(code));
+      showConfirm(false);
+    }
   };
   confirmRow.append(
     el("span", { text: ctx.t("card.confirm_delete") }),
     button(ctx.t("card.confirm_no"), () => showConfirm(false)),
-    button(
-      ctx.t("card.confirm_yes"),
-      async () => {
-        try {
-          await deleteContact(contact.id);
-          ctx.ok();
-          ctx.go({ name: "search" });
-        } catch (e) {
-          const code = errCode(e);
-          if (code === "data_dir_missing") ctx.fail(code);
-          else if (code === "not_found") ctx.go({ name: "search" });
-          else msg.textContent = ctx.t(errorKey(code));
-          showConfirm(false);
-        }
-      },
-      "danger",
-    ),
+    button(ctx.t("card.confirm_yes"), () => void doDelete(), "danger"),
   );
   actions.append(
     button(ctx.t("card.back"), back),
@@ -64,19 +78,37 @@ export function mountCard(
 
   mount(
     root,
-    el("h2", { cls: "card-title", text: title }),
-    noticeKey ? el("div", { cls: "notice", text: ctx.t(noticeKey) }) : null,
-    fields,
-    msg,
-    confirmRow,
-    actions,
+    el(
+      "div",
+      { cls: "form card" },
+      el("h2", { cls: "card-title", text: title }),
+      noticeKey ? el("div", { cls: "notice", text: ctx.t(noticeKey) }) : null,
+      ...fields,
+      msg,
+      confirmRow,
+      actions,
+      hintNormal,
+      hintConfirm,
+    ),
   );
 
   const onKey = (ev: KeyboardEvent) => {
-    if (ev.key === "Escape") {
+    if (ev.isComposing || ev.keyCode === 229 || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    if (confirming()) {
+      if (ev.key === "Escape" || ev.key === "Backspace") {
+        ev.preventDefault();
+        showConfirm(false);
+      } else if (ev.key === "Enter" || ev.key === "Delete") {
+        // Always swallow Enter (a focused button would also click); a held key must not confirm.
+        ev.preventDefault();
+        if (!ev.repeat) void doDelete();
+      }
+    } else if (ev.key === "Escape" || ev.key === "Backspace") {
       ev.preventDefault();
-      if (!confirmRow.classList.contains("hidden")) showConfirm(false);
-      else back();
+      back();
+    } else if (ev.key === "Delete") {
+      ev.preventDefault();
+      if (!ev.repeat) showConfirm(true);
     }
   };
   document.addEventListener("keydown", onKey);

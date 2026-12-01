@@ -76,6 +76,7 @@ export function mountForm(
     notes.row,
     error,
     el("div", { cls: "footer" }, button(ctx.t("form.cancel"), cancel), save),
+    el("div", { cls: "key-hints", text: ctx.t("form.key_hints") }),
   );
   root.append(form);
 
@@ -122,10 +123,33 @@ export function mountForm(
     }
   });
 
+  const isEditable = (n: EventTarget | null) =>
+    n instanceof HTMLElement &&
+    (n instanceof HTMLInputElement ||
+      n instanceof HTMLTextAreaElement ||
+      n instanceof HTMLSelectElement ||
+      n.isContentEditable);
   const onKey = (ev: KeyboardEvent) => {
+    if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
       cancel();
+    } else if (ev.key === "Backspace") {
+      // Only outside text fields: inside them Backspace deletes characters.
+      if (ev.isComposing || ev.keyCode === 229 || isEditable(ev.target)) return;
+      ev.preventDefault();
+      cancel();
+    } else if (ev.key === "Enter" && !ev.shiftKey) {
+      // While composing, Enter confirms an IME candidate (see search.ts).
+      if (ev.isComposing || ev.keyCode === 229) return;
+      const t = ev.target;
+      const ok = t === document.body || t === form || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
+      if (!ok || ev.repeat) {
+        if (ok) ev.preventDefault();
+        return;
+      }
+      ev.preventDefault();
+      form.requestSubmit();
     }
   };
   document.addEventListener("keydown", onKey);
